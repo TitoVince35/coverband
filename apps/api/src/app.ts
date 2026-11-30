@@ -5,6 +5,7 @@ import { HTTPException } from "hono/http-exception";
 import { AppError, apiError, appErrorResponse } from "./core/errors";
 import { accessGate, accessRoutes } from "./core/http/access";
 import { adminHost, adminHostApi, onAdminHost } from "./core/http/admin-host";
+import { firstRequestLog } from "./core/http/first-request-log";
 import { healthRoutes } from "./core/http/health";
 import { impersonationReadOnly } from "./core/http/impersonation";
 import { internalRoutes } from "./core/http/internal";
@@ -115,7 +116,9 @@ export function createApp({ deps, webDistDir, adminDistDir }: AppOptions) {
   const app = new Hono<LogEnv>();
   const admin = adminHost(deps.adminUrl);
 
-  // First, so it times and logs everything below; it also logs the 500s of onError.
+  // Who woke this container instance (#364): its first request, whatever answers it.
+  app.use(firstRequestLog(deps.log));
+  // So it times and logs everything below; it also logs the 500s of onError.
   app.use(requestLog(deps.log));
   app.use(securityHeaders({ hsts: wantsHsts(deps.appUrl) }));
   app.use(noIndex);
