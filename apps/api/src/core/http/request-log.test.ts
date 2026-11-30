@@ -92,6 +92,8 @@ describe("requestLog", () => {
     await app.request("/api/nope");
     expect(entries).toMatchObject([
       { level: "debug", msg: "Request", method: "GET", route: "/api/health", status: 200 },
+      // Logged once its request is answered, after requestLog's line (#364).
+      { level: "info", msg: "First request", path: "/api", status: 200 },
     ]);
   });
 });
