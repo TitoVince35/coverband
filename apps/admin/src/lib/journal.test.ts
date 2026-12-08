@@ -29,6 +29,11 @@ describe("journalSentence", () => {
     expect(journalSentence(entry({ action: "notification.sent" }))).toBe(
       "Lea sent a note from the team",
     );
+    expect(journalSentence(entry({ action: "venue.created" }))).toBe("Lea added a venue");
+    expect(journalSentence(entry({ action: "invitation.sent" }), { outsideBand: true })).toBe(
+      "Lea invited a band leader",
+    );
+    expect(journalSentence(entry({ action: "invitation.sent" }))).toBe("Lea invited a musician");
   });
 
   test("a deleted song, a deleted account", () => {

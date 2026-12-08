@@ -646,3 +646,25 @@ export async function bandGigTotals(db: Db, bandId: string, first: string) {
     contacts: contactCount?.count ?? 0,
   };
 }
+
+/**
+ * Every band's gigs from `from` to `to` (`YYYY-MM-DD`, both included), for the admin console's
+ * homepage (#375): date, time, title, venue and status, with the band's id, in date order.
+ */
+export async function gigsAcrossBands(db: Db, from: string, to: string) {
+  return db
+    .select({
+      id: gigs.id,
+      bandId: gigs.bandId,
+      date: gigs.date,
+      showTime: gigs.showTime,
+      title: gigs.title,
+      venue: venues.name,
+      city: venues.city,
+      status: gigs.status,
+    })
+    .from(gigs)
+    .leftJoin(venues, eq(venues.id, gigs.venueId))
+    .where(and(gte(gigs.date, from), sql`${gigs.date} <= ${to}`))
+    .orderBy(asc(gigs.date), asc(gigs.showTime), asc(gigs.createdAt), asc(gigs.id));
+}
