@@ -18,7 +18,7 @@ type FeedEntry = JournalEntry & {
 const KINDS = [
   { id: "songs", name: "Songs" },
   { id: "setlists", name: "Setlists" },
-  { id: "gigs", name: "Gigs" },
+  { id: "gigs", name: "Gigs, venues and contacts" },
   { id: "members", name: "Members and bands" },
   { id: "account", name: "Accounts and notes" },
 ];
@@ -59,7 +59,7 @@ function Who() {
 
 function What() {
   const entry = useRecordContext<FeedEntry>();
-  return entry ? <>{journalSentence(entry)}</> : null;
+  return entry ? <>{journalSentence(entry, { outsideBand: entry.band === null })}</> : null;
 }
 
 /** The band and the user the feed is filtered by, each removable. */

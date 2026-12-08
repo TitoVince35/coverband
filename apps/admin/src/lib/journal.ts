@@ -58,6 +58,13 @@ const SENTENCES: Partial<Record<ActivityAction, string>> = {
   "gig.contact_added": "{name} added a contact to {gig}",
   "gig.poster_added": "{name} added a poster to {gig}",
   "gig.poster_removed": "{name} removed a poster from {gig}",
+  "venue.created": "{name} added a venue",
+  "venue.updated": "{name} updated a venue",
+  "venue.deleted": "{name} deleted a venue",
+  "band_contact.created": "{name} added a contact",
+  "band_contact.updated": "{name} updated a contact",
+  "band_contact.deleted": "{name} deleted a contact",
+  "band_contact.merged": "{name} merged two contacts",
   "user.registered": "{name} created their account",
   "user.profile_updated": "{name} updated their profile",
   "user.avatar_changed": "{name} changed their picture",
@@ -71,9 +78,19 @@ const SENTENCES: Partial<Record<ActivityAction, string>> = {
   "notification.sent": "{name} sent a note from the team",
 };
 
-/** The sentence of a journal entry. */
-export function journalSentence(entry: JournalEntry) {
+/**
+ * The sentence of a journal entry. In the activity feed (#374), an invitation outside any band
+ * (`outsideBand`) is a band leader's.
+ */
+export function journalSentence(entry: JournalEntry, { outsideBand = false } = {}) {
   const name = entry.actorName ?? "Someone";
+  if (outsideBand && entry.action.startsWith("invitation.")) {
+    return {
+      "invitation.sent": `${name} invited a band leader`,
+      "invitation.resent": `${name} sent a band leader invitation again`,
+      "invitation.revoked": `${name} cancelled a band leader invitation`,
+    }[entry.action as "invitation.sent" | "invitation.resent" | "invitation.revoked"];
+  }
   if (entry.action === "band.genre_changed") {
     return entry.genre
       ? `${name} changed the genre to ${entry.genre}`

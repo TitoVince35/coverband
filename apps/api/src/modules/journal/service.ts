@@ -108,7 +108,7 @@ export async function bandJournal(
 export const ACTIVITY_KINDS = {
   songs: ["song."],
   setlists: ["setlist."],
-  gigs: ["gig."],
+  gigs: ["gig.", "venue.", "band_contact."],
   members: ["member.", "invitation.", "band."],
   account: ["user.", "contact.", "notification."],
 } as const;
