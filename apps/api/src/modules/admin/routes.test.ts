@@ -6,13 +6,17 @@ import {
   activity,
   bandMembers,
   bands,
+  contacts,
+  gigs,
   invitations,
   memberInstruments,
   pushSubscriptions,
   rateLimits,
+  setlists,
   songDocuments,
   songs,
   users,
+  venues,
 } from "../../core/db/schema";
 import { hit } from "../../core/http/rate-limit";
 import { activityOf, createTestDeps } from "../../test-deps";
@@ -230,6 +234,69 @@ describe.skipIf(!databaseUrl)("admin API", () => {
         storage: { usedBytes: 0, quotaBytes: DOCUMENT_LIMITS.perBand },
         journal: [],
       });
+    });
+
+    test("what a band does with the app; the list sorts by last activity, filters quiet bands (#371)", async () => {
+      const beta = ids.beta ?? "";
+      await db.insert(setlists).values([
+        { bandId: beta, title: "Summer", updatedAt: new Date(Date.UTC(2026, 0, 1)) },
+        { bandId: beta, title: "Old set", archivedAt: new Date(), updatedAt: new Date() },
+      ]);
+      const [venue] = await db
+        .insert(venues)
+        .values({ bandId: beta, name: "Le Bar'Hic", city: "Rennes" })
+        .returning({ id: venues.id });
+      await db.insert(contacts).values({ bandId: beta, name: "Sam", type: "organizer" });
+      await db.insert(gigs).values([
+        { bandId: beta, date: "2099-06-01", venueId: venue?.id ?? null },
+        { bandId: beta, date: "2020-06-01", title: "Fête de la musique" },
+      ]);
+      // Beta acted just now, Gamma long ago, Alpha never.
+      await db.insert(activity).values([
+        {
+          bandId: beta,
+          actorId: adminId,
+          action: "song.added",
+          targetType: "song",
+          targetId: beta,
+        },
+        {
+          bandId: ids.gamma ?? "",
+          actorId: adminId,
+          action: "song.added",
+          targetType: "song",
+          targetId: beta,
+          createdAt: new Date(Date.UTC(2020, 0, 1)),
+        },
+      ]);
+
+      const { data } = (await (await call(`/bands/${beta}`)).json()) as {
+        data: Record<string, unknown> & { lastActivityAt: string | null };
+      };
+      expect(data).toMatchObject({
+        setlists: { current: 1, archived: 1, lastEdited: { title: "Old set" } },
+        gigs: {
+          upcoming: 1,
+          past: 1,
+          next: { date: "2099-06-01", title: null, venue: "Le Bar'Hic" },
+        },
+        venues: 1,
+        contacts: 1,
+      });
+      expect(Date.now() - new Date(data.lastActivityAt ?? 0).getTime()).toBeLessThan(60_000);
+
+      const byActivity = (await (
+        await call(`/bands?q=${run}&sort=lastActivity&order=desc`)
+      ).json()) as { data: { name: string; lastActivityAt: string | null }[] };
+      expect(byActivity.data.map((b) => b.name)).toEqual([
+        `Beta ${run}`,
+        `Gamma_% ${run}`,
+        `Alpha ${run}`,
+      ]);
+      expect(byActivity.data[0]?.lastActivityAt).not.toBeNull();
+      expect(byActivity.data[2]?.lastActivityAt).toBeNull();
+      const quiet = await list(`q=${run}&quiet=true&sort=name`);
+      expect(quiet.data.map((b) => b.name)).toEqual([`Alpha ${run}`, `Gamma_% ${run}`]);
     });
 
     test("a suspended band only says so to its members, until it's enabled again (#248)", async () => {

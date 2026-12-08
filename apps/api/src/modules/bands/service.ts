@@ -1,10 +1,23 @@
 import { type BandLogo, type BandRole, type Instrument, slugify } from "@coverband/shared";
-import { and, asc, count, desc, eq, gte, ilike, inArray, ne, notExists, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  ne,
+  notExists,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { recordActivity } from "../../core/activity/record";
 import type { Db, Tx } from "../../core/db/client";
 import { isUniqueViolation } from "../../core/db/pg-errors";
-import { bandMembers, bands, users } from "../../core/db/schema";
+import { activity, bandMembers, bands, users } from "../../core/db/schema";
 import { AppError } from "../../core/errors";
 import { instrumentsByBand, writeInstruments } from "../instruments/service";
 import { logoOf, ownLogoKey } from "./logo";
@@ -157,7 +170,7 @@ export async function countBands(db: Db, since: Date) {
 }
 
 /** How the admin console sorts bands (#247). */
-export const ADMIN_BAND_SORTS = ["name", "createdAt", "members"] as const;
+export const ADMIN_BAND_SORTS = ["name", "createdAt", "members", "lastActivity"] as const;
 export type AdminBandSort = (typeof ADMIN_BAND_SORTS)[number];
 
 /** A page of the admin console's band list: `q` searches the name (case-insensitive). */
@@ -167,17 +180,35 @@ export type AdminBandQuery = {
   sort: AdminBandSort;
   order: "asc" | "desc";
   q?: string | undefined;
+  /** Only the bands with no activity since this date (none at all included): "quiet" ones. */
+  quietSince?: Date | undefined;
 };
 
 /** `%` and `_` typed in a search are matched as themselves. */
 const likePattern = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
+/** When a band last did something: its latest activity row (#371), null if none. */
+// Columns written with their table: in a select's field, Drizzle names them alone, and "id" would
+// then be the activity's.
+export const bandLastActivity =
+  sql<Date | null>`(select max(${activity}.${sql.identifier("created_at")}) from ${activity} where ${activity}.${sql.identifier("band_id")} = ${bands}.${sql.identifier("id")})`.mapWith(
+    (value: string | Date | null) => (value === null ? null : new Date(value)),
+  );
+
 /**
- * A page of bands for the admin console (#247), with their member count and band leaders (there
- * can be several), and the total matching the search. Ties keep one order (the id).
+ * A page of bands for the admin console (#247), with their member count, band leaders (there
+ * can be several) and last activity (#371), and the total matching the search and filter. Ties
+ * keep one order (the id); bands with no activity sort last either way.
  */
 export async function adminBandPage(db: Db, query: AdminBandQuery) {
-  const where = query.q ? ilike(bands.name, likePattern(query.q)) : undefined;
+  const conditions: (SQL | undefined)[] = [];
+  if (query.q) conditions.push(ilike(bands.name, likePattern(query.q)));
+  if (query.quietSince) {
+    conditions.push(
+      sql`coalesce(${bandLastActivity}, '-infinity'::timestamptz) < ${query.quietSince.toISOString()}::timestamptz`,
+    );
+  }
+  const where = and(...conditions);
   const members =
     sql<number>`(select count(*) from ${bandMembers} where ${bandMembers.bandId} = ${bands.id})`.mapWith(
       Number,
@@ -186,8 +217,13 @@ export async function adminBandPage(db: Db, query: AdminBandQuery) {
     name: sql`lower(${bands.name})`,
     createdAt: bands.createdAt,
     members,
+    lastActivity: bandLastActivity,
   }[query.sort];
   const direction = query.order === "desc" ? desc : asc;
+  const order =
+    query.sort === "lastActivity"
+      ? sql`${sortColumn} ${sql.raw(query.order === "desc" ? "desc" : "asc")} nulls last`
+      : direction(sortColumn);
   const [rows, [total]] = await Promise.all([
     db
       .select({
@@ -198,10 +234,11 @@ export async function adminBandPage(db: Db, query: AdminBandQuery) {
         createdAt: bands.createdAt,
         disabledAt: bands.disabledAt,
         members,
+        lastActivityAt: bandLastActivity,
       })
       .from(bands)
       .where(where)
-      .orderBy(direction(sortColumn), asc(bands.id))
+      .orderBy(order, asc(bands.id))
       .limit(query.perPage)
       .offset((query.page - 1) * query.perPage),
     db.select({ count: count() }).from(bands).where(where),

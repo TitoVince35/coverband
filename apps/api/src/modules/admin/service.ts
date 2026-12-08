@@ -1,4 +1,4 @@
-import { ADMIN_ROLE, DOCUMENT_LIMITS } from "@coverband/shared";
+import { ADMIN_ROLE, DOCUMENT_LIMITS, firstCurrentGigDate } from "@coverband/shared";
 import {
   and,
   asc,
@@ -17,7 +17,7 @@ import {
 } from "drizzle-orm";
 import { recordActivity } from "../../core/activity/record";
 import type { Db } from "../../core/db/client";
-import { sessions, users } from "../../core/db/schema";
+import { activity, sessions, users } from "../../core/db/schema";
 import { AppError } from "../../core/errors";
 import type { AppDeps } from "../../deps";
 import {
@@ -29,7 +29,7 @@ import {
   deleteDisabledBand,
   membershipsOfUsers,
 } from "../bands/service";
-import { bandPosterKeys } from "../gigs/service";
+import { bandGigTotals, bandPosterKeys } from "../gigs/service";
 import { instrumentsOfUsers } from "../instruments/service";
 import {
   countPendingInvitations,
@@ -40,27 +40,54 @@ import { bandJournal, type JournalSource } from "../journal/service";
 import { lineupOf } from "../members/service";
 import { pushDeviceCounts, pushDevicesOf } from "../notifications/service";
 import { ownAvatarKey } from "../profile/service";
-import { bandExportKeys } from "../setlists/service";
+import { bandExportKeys, bandSetlistTotals } from "../setlists/service";
 import { bandDocumentKeys, bandRepertoireTotals, repertoireTotals } from "../songs/service";
 
 /** How many of a band's latest events its admin page shows. */
 export const ADMIN_JOURNAL_SIZE = 20;
 
+/** The admin console's time zone, for what "upcoming" means for a gig (the admins are in France). */
+export const ADMIN_TIME_ZONE = "Europe/Paris";
+
+/**
+ * What a band does with the app (#371): its setlists, its gigs (upcoming and past by "A gig's
+ * day" in `ADMIN_TIME_ZONE`, the next one), its venues and contacts, and when it last did
+ * something (its latest activity).
+ */
+export async function bandUsage(db: Db, id: string, now: Date) {
+  const [setlistTotals, gigTotals, [last]] = await Promise.all([
+    bandSetlistTotals(db, id),
+    bandGigTotals(db, id, firstCurrentGigDate(now, ADMIN_TIME_ZONE)),
+    db
+      .select({ at: max(activity.createdAt) })
+      .from(activity)
+      .where(eq(activity.bandId, id)),
+  ]);
+  return { setlists: setlistTotals, ...gigTotals, lastActivityAt: last?.at ?? null };
+}
+
 /**
  * A band's admin page (#247): the band, its lineup (no avatars: their route isn't on the admin
- * host), its songs and documents, the storage its documents use out of its quota, its journal.
- * Undefined when there's no such band.
+ * host), its songs and documents, the storage its documents use out of its quota, its journal,
+ * and what it does with the app (#371, `bandUsage`). Undefined when there's no such band.
  */
-export async function adminBandDetails(db: Db, id: string, sources: readonly JournalSource[]) {
+export async function adminBandDetails(
+  db: Db,
+  id: string,
+  sources: readonly JournalSource[],
+  now = new Date(),
+) {
   const band = await adminBandOf(db, id);
   if (!band) return undefined;
-  const [lineup, totals, journal] = await Promise.all([
+  const [lineup, totals, journal, usage] = await Promise.all([
     lineupOf(db, id),
     bandRepertoireTotals(db, id),
     bandJournal(db, id, sources, ADMIN_JOURNAL_SIZE),
+    bandUsage(db, id, now),
   ]);
   return {
     ...band,
+    ...usage,
     lineup: lineup.map(({ avatarUrl: _, ...member }) => member),
     songs: totals.songs,
     documents: totals.documents,
