@@ -134,6 +134,30 @@ export async function newBand(browser: Browser, name: string): Promise<Band> {
   return { name: bandName(name), slug: bandSlug, leader, leaderEmail, leaderName: "Lea Leader" };
 }
 
+/**
+ * A musician joins the band, invited by its band leader through the API, and is logged in on
+ * their own browser (the screens: `onboarding.e2e.ts`). `firstName` makes their email unique in
+ * the band's file; their name is "<firstName> Musician".
+ */
+export async function addMusician(browser: Browser, band: Band, firstName: string) {
+  const address = email(`${firstName.toLowerCase()}-${band.slug}`);
+  const sent = await band.leader.request.post(`/api/bands/${band.slug}/invitations`, {
+    data: { email: address, language: "en" },
+  });
+  expect(sent.ok()).toBe(true);
+  const token = (await invitationLink(address)).split("/").at(-1);
+  const page = await (await browser.newContext()).newPage();
+  await ownAddress(page);
+  const accepted = await page.request.post(`/api/invitations/${token}/accept`, {
+    data: {
+      instrument: { code: "bass" },
+      newAccount: { firstName, lastName: "Musician", password: PASSWORD },
+    },
+  });
+  expect(accepted.ok()).toBe(true);
+  return { page, email: address, name: `${firstName} Musician` };
+}
+
 /** Adds a song to the band through the API (the screens that do it: `songs.e2e.ts`). */
 export async function addSong(
   band: Band,

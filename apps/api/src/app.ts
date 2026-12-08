@@ -33,6 +33,7 @@ import {
   leaderInvitationRoutes,
 } from "./modules/invitations/routes";
 import { journalRoutes, songHistoryRoutes } from "./modules/journal/routes";
+import { memberJournalSource } from "./modules/members/journal";
 import { memberRoutes } from "./modules/members/routes";
 import {
   adminNotificationRoutes,
@@ -62,6 +63,7 @@ const JOURNAL_SOURCES = [
   songJournalSource,
   setlistJournalSource,
   gigJournalSource,
+  memberJournalSource,
 ];
 
 // REST API, mounted under /api. Chained so that AppType carries every route for the typed client.

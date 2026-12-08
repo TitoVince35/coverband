@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { BASE_URL } from "./playwright.config";
-import { addGig, addSetlist, addSong, type Band, dateIn, newBand } from "./support";
+import { addGig, addMusician, addSetlist, addSong, type Band, dateIn, newBand } from "./support";
 
 // Nothing wider than a narrow phone's screen: no page scrolling sideways, nothing cut at the edge
 // (the lyrics view's buttons and lines, cut by a long title; the repertoire's filters widening the
@@ -22,6 +22,8 @@ const LONG_TITLE =
 test.beforeAll(async ({ browser }) => {
   // Hyphens: a band name that can't wrap (it also makes the band leader's email).
   band = await newBand(browser, "Overflowingly-Long-Band-Name-For-Phones");
+  // A musician with a long name, for the role menu and its confirmation (#384).
+  await addMusician(browser, band, "Maximilienne-Alexandrine");
   page = band.leader;
   await page.setViewportSize({ width: 320, height: 800 });
   // The installed app, notifications not on yet: the home page offers them (#353).
@@ -218,6 +220,26 @@ test("dialogs and menus fit a narrow phone", async () => {
     ],
     ["Invite a musician", `${b}/lineup`, (p) => opens(p, "Invite a musician")],
     ["Edit my instruments", `${b}/lineup`, (p) => opens(p, "Edit my instruments")],
+    [
+      "A member's role menu",
+      `${b}/lineup`,
+      async (p) => {
+        await p
+          .getByRole("button", { name: /^Actions for / })
+          .first()
+          .click();
+        return p.getByRole("menu");
+      },
+    ],
+    [
+      "Make band leader",
+      `${b}/lineup`,
+      async (p) => {
+        await p.getByRole("button", { name: /^Actions for Maximilienne/ }).click();
+        await p.getByRole("menuitem", { name: "Make band leader" }).click();
+        return p.getByRole("alertdialog");
+      },
+    ],
     ["Add a song", `${b}/songs`, (p) => opens(p, "Add a song")],
     ["Edit the song", song, (p) => opens(p, "Edit the song")],
     ["Edit the details", song, (p) => opens(p, "Details", "Edit the details")],

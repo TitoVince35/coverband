@@ -13,6 +13,8 @@ export type JournalEntry = {
   status?: string | null;
   genre?: string | null;
   logo?: "changed" | "removed";
+  /** The member made band leader (#384), null once deleted. */
+  member?: string | null;
 };
 
 /**
@@ -29,6 +31,8 @@ const SENTENCES: Partial<Record<ActivityAction, string>> = {
   "invitation.resent": "{name} sent an invitation again",
   "invitation.revoked": "{name} cancelled an invitation",
   "member.instruments_changed": "{name} updated their instruments",
+  "member.promoted": "{name} made {member} a band leader",
+  "member.stepped_down": "{name} stepped down as band leader",
   "song.added": "{name} added {song}",
   "song.updated": "{name} updated {song}",
   "song.status_changed": "{name} marked {song} as {status}",
@@ -106,5 +110,6 @@ export function journalSentence(entry: JournalEntry, { outsideBand = false } = {
     .replace("{song}", entry.song ? `“${entry.song}”` : "a song")
     .replace("{setlist}", entry.setlist ? `the setlist “${entry.setlist}”` : "a setlist")
     .replace("{gig}", entry.gig ? `the gig “${entry.gig}”` : "a gig")
+    .replace("{member}", entry.member ?? "a member")
     .replace("{status}", entry.status ?? "?");
 }

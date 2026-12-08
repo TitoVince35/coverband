@@ -86,6 +86,20 @@
       "title": "Inviter dans le groupe",
       "description": "Cette personne recevra un e-mail pour rejoindre {{band}}. Le lien est valable 48 heures."
     },
+    "role": {
+      "actions": "Actions pour {{name}}",
+      "promote": "Nommer band leader",
+      "promoteTitle": "Nommer {{name}} band leader ?",
+      "promoteDescription": "Comme vous, cette personne pourra inviter des zicos, changer le genre et le logo du groupe, et supprimer n'importe quel morceau, setlist, concert ou document. Elle seule pourra ensuite quitter ce rôle.",
+      "promoteConfirm": "Nommer band leader",
+      "promoted": "{{name}} est maintenant band leader",
+      "stepDown": "Quitter le rôle de band leader",
+      "stepDownTitle": "Quitter le rôle de band leader ?",
+      "stepDownDescription": "Vous restez dans {{band}} en tant que zicos. Seul un autre band leader pourra vous nommer à nouveau.",
+      "stepDownConfirm": "Quitter le rôle",
+      "steppedDown": "Vous n'êtes plus band leader",
+      "onlyLeader": "Vous êtes le seul band leader : nommez d'abord un autre membre band leader."
+    },
     "instruments": {
       "edit": "Modifier mes instruments",
       "title": "Mes instruments",
@@ -979,7 +993,8 @@
     "gig_setlist_linked": "Ce concert a déjà sa setlist : elle ne change jamais.",
     "setlist_named_by_gig": "Cette setlist porte le nom de son concert : elle suit son nom et sa date.",
     "too_many_posters": "Ce concert a déjà toutes ses affiches : retirez-en une d'abord.",
-    "venue_in_use": "Des concerts ont lieu ici : ce lieu ne peut pas être supprimé."
+    "venue_in_use": "Des concerts ont lieu ici : ce lieu ne peut pas être supprimé.",
+    "last_band_leader": "Un groupe garde au moins un band leader : nommez d'abord un autre membre band leader."
   },
   "instruments": {
     "picker": {
@@ -1002,6 +1017,9 @@
     "someone": "Quelqu'un",
     "bandCreated": "{{name}} a créé le groupe",
     "memberJoined": "{{name}} a rejoint le groupe",
+    "memberPromoted": "{{name}} a nommé {{member}} band leader",
+    "memberSteppedDown": "{{name}} a quitté le rôle de band leader",
+    "aMember": "un membre",
     "genreChanged": "{{name}} a changé le genre : {{genre}}",
     "genreRemoved": "{{name}} a retiré le genre",
     "logoChanged": "{{name}} a changé le logo du groupe",
