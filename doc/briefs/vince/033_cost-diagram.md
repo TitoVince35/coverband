@@ -33,3 +33,4 @@ The page's source is in `doc/diagrams/`; the `infra-diagrams` skill regenerates 
 - **v1.6**, Monday 2026/11/23: Nominatim (geocoding) and OpenStreetMap's tiles for the venue maps (#333).
 - **v1.7**, Monday 2026/11/23: gig posters in Object Storage (app version 0.16.0); same figures, bills to 2026/11/12.
 - **v1.8**, Monday 2026/11/23: bills to the 23rd: ≈ €16.62 a month (was €21.45), under the €20 budget alert; GitHub Actions volume refreshed; Nominatim and the tiles side by side, as on the architecture page.
+- **v1.9**, Tuesday 2026/12/08: bills to the 8th: ≈ €7.46 a month (was €16.62; November ended at €16.02), the database now waking about 8 vCPU-hours a month; the homepage on GitHub Pages (#367); the containers' January 2027 price rise noted; GitHub Actions volume refreshed.
