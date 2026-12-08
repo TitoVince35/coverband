@@ -188,8 +188,10 @@ export type AdminBandQuery = {
 const likePattern = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 /** When a band last did something: its latest activity row (#371), null if none. */
+// Columns written with their table: in a select's field, Drizzle names them alone, and "id" would
+// then be the activity's.
 export const bandLastActivity =
-  sql<Date | null>`(select max(${activity.createdAt}) from ${activity} where ${activity.bandId} = ${bands.id})`.mapWith(
+  sql<Date | null>`(select max(${activity}.${sql.identifier("created_at")}) from ${activity} where ${activity}.${sql.identifier("band_id")} = ${bands}.${sql.identifier("id")})`.mapWith(
     (value: string | Date | null) => (value === null ? null : new Date(value)),
   );
 

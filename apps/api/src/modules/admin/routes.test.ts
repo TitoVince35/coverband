@@ -293,6 +293,7 @@ describe.skipIf(!databaseUrl)("admin API", () => {
         `Gamma_% ${run}`,
         `Alpha ${run}`,
       ]);
+      expect(byActivity.data[0]?.lastActivityAt).not.toBeNull();
       expect(byActivity.data[2]?.lastActivityAt).toBeNull();
       const quiet = await list(`q=${run}&quiet=true&sort=name`);
       expect(quiet.data.map((b) => b.name)).toEqual([`Alpha ${run}`, `Gamma_% ${run}`]);
