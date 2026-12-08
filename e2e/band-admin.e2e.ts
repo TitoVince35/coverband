@@ -120,6 +120,39 @@ test("an admin sees the band leader's musician invitation and revokes it (#372)"
   await expect(row).toBeHidden();
 });
 
+test("an admin writes a note to the band's members only; the draft is kept (#373)", async ({
+  page,
+}) => {
+  const text = `E2E band note ${Date.now()}`;
+  await adminAppLogin(page, ADMIN, PASSWORD);
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await page.goto(`${ADMIN_APP_URL}/#/notifications`);
+  await page.getByRole("button", { name: "Write a note" }).click();
+  await page.getByLabel("To", { exact: true }).selectOption({ label: "The members of one band" });
+  await page.getByLabel("Band", { exact: true }).selectOption({ label: band.name });
+  await page.getByLabel("Text").fill(text);
+  // Closed and opened again: still there.
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Write a note" }).click();
+  await expect(page.getByLabel("Text")).toHaveValue(text);
+  await page.getByRole("button", { name: "Preview" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(`Send this note to the members of ${band.name}?`)).toBeVisible();
+  await dialog.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByText(`Note sent to the members of ${band.name}`)).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: text })).toContainText(band.name);
+
+  // The band leader sees it; the admin, in no band, doesn't.
+  await leader.goto("/");
+  const note = leader.getByRole("alertdialog");
+  await expect(note).toContainText(text);
+  await note.getByRole("button", { name: "OK" }).click();
+  const web = await page.context().newPage();
+  await login(web, ADMIN, PASSWORD);
+  await expect(web.getByRole("alertdialog").filter({ hasText: text })).toBeHidden();
+  await web.close();
+});
+
 test("an admin suspends the band: its members only see that, until it's enabled (#248)", async ({
   page,
 }) => {

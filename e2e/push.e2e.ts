@@ -91,7 +91,7 @@ test("a note from the team is pushed to the devices with notifications on (#262)
     await page.getByRole("button", { name: "Write a note" }).click();
     await page.getByLabel("Text").fill(text);
     await page.getByRole("button", { name: "Preview" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Send to all" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.getByText(/Note sent to every user, pushed to \d+ devices?/)).toBeVisible();
     await expect(page.getByRole("row").filter({ hasText: text })).toContainText("device");
 

@@ -100,9 +100,11 @@ export {
   parseMediaUrl,
 } from "./media";
 export {
+  NOTE_AUDIENCES,
   NOTIFICATION_KINDS,
   NOTIFICATION_SENDERS,
   NOTIFICATION_TEXT_MAX_LENGTH,
+  type NoteAudience,
   type NotificationKind,
   type NotificationSender,
   type TextPart,

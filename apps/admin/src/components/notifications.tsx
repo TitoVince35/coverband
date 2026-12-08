@@ -1,8 +1,8 @@
-import { NOTIFICATION_TEXT_MAX_LENGTH, textParts } from "@coverband/shared";
+import { NOTIFICATION_TEXT_MAX_LENGTH, type NoteAudience, textParts } from "@coverband/shared";
 import { useMutation } from "@tanstack/react-query";
 import { ArrowLeft, Eye, Megaphone, Send } from "lucide-react";
-import { useDataProvider, useNotify, useRecordContext, useRefresh } from "ra-core";
-import { useState } from "react";
+import { useDataProvider, useGetList, useNotify, useRecordContext, useRefresh } from "ra-core";
+import { useEffect, useState } from "react";
 import { DataTable } from "@/components/admin/data-table";
 import { DateField } from "@/components/admin/date-field";
 import { List } from "@/components/admin/list";
@@ -29,7 +29,42 @@ type TeamNote = {
   /** Devices it was pushed to (#262), and those whose push service refused it. */
   devicesReached: number;
   devicesFailed: number;
+  /** Who it's for (#373), and the band of a band's note. */
+  audience: NoteAudience;
+  band: { id: string; name: string } | null;
 };
+
+/** A note being written (#373): kept in this browser until sent. */
+type Draft = { text: string; audience: NoteAudience; bandId: string };
+
+const DRAFT_KEY = "coverband-admin-note-draft";
+const EMPTY_DRAFT: Draft = { text: "", audience: "all", bandId: "" };
+
+function loadDraft(): Draft {
+  try {
+    const saved = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null") as Partial<Draft> | null;
+    return { ...EMPTY_DRAFT, ...saved };
+  } catch {
+    return EMPTY_DRAFT;
+  }
+}
+
+function saveDraft(draft: Draft | null) {
+  try {
+    if (draft) localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    else localStorage.removeItem(DRAFT_KEY);
+  } catch {
+    // Private browsing: the draft just isn't kept.
+  }
+}
+
+/** Who a note goes to, in words: "every user", "the band leaders", "the members of Blue Notes". */
+const audienceWords = (audience: NoteAudience, band: string | undefined) =>
+  audience === "all"
+    ? "every user"
+    : audience === "leaders"
+      ? "the band leaders"
+      : `the members of ${band ?? "the band"}`;
 
 /** "3 devices", "1 device". */
 const devicesCount = (count: number) => `${count} device${count === 1 ? "" : "s"}`;
@@ -57,8 +92,9 @@ function NoteText({ text }: { text: string }) {
 }
 
 /**
- * Writes a note from the team (#260), previews it as users will see it, then sends it to every
- * user: it can't be edited nor taken back.
+ * Writes a note from the team (#260) for everyone, the band leaders or one band (#373), previews it
+ * as users will see it, then sends it: it can't be edited nor taken back. What's being written is
+ * kept in this browser until sent.
  */
 function SendNoteButton() {
   const dataProvider = useDataProvider();
@@ -66,17 +102,33 @@ function SendNoteButton() {
   const refresh = useRefresh();
   const [open, setOpen] = useState(false);
   const [previewing, setPreviewing] = useState(false);
-  const [text, setText] = useState("");
+  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  const { text, audience, bandId } = draft;
+  const edit = (change: Partial<Draft>) => setDraft((current) => ({ ...current, ...change }));
+  useEffect(() => {
+    if (open) saveDraft(draft);
+  }, [open, draft]);
+  const { data: bands = [] } = useGetList<{ id: string; name: string }>(
+    "bands",
+    { pagination: { page: 1, perPage: 100 }, sort: { field: "name", order: "ASC" } },
+    { enabled: open && audience === "band" },
+  );
+  const bandName = bands.find((band) => band.id === bandId)?.name;
+  const to = audienceWords(audience, bandName);
   const send = useMutation({
     mutationFn: () =>
       dataProvider.create<{
         id: string;
         devices: { reached: number; failed: number };
-      }>("notifications", { data: { text } }),
+      }>("notifications", {
+        data: { text, audience, ...(audience === "band" && { bandId }) },
+      }),
     onSuccess: ({ data: { devices } }) => {
       setOpen(false);
+      saveDraft(null);
+      setDraft(EMPTY_DRAFT);
       const failed = devices.failed ? `, ${devicesCount(devices.failed)} failed` : "";
-      notify(`Note sent to every user, pushed to ${devicesCount(devices.reached)}${failed}`, {
+      notify(`Note sent to ${to}, pushed to ${devicesCount(devices.reached)}${failed}`, {
         type: "success",
       });
       refresh();
@@ -88,7 +140,7 @@ function SendNoteButton() {
     <>
       <Button
         onClick={() => {
-          setText("");
+          setDraft(loadDraft());
           setPreviewing(false);
           setOpen(true);
         }}
@@ -101,9 +153,9 @@ function SendNoteButton() {
           {previewing ? (
             <>
               <DialogHeader>
-                <DialogTitle>Send this note to every user?</DialogTitle>
+                <DialogTitle>Send this note to {to}?</DialogTitle>
                 <DialogDescription>
-                  Devices with notifications on get it at once; everyone sees it the next time they
+                  Their devices with notifications on get it at once; they see it the next time they
                   open the app, until they press OK. It can't be edited or taken back.
                 </DialogDescription>
               </DialogHeader>
@@ -127,7 +179,7 @@ function SendNoteButton() {
                 </Button>
                 <Button disabled={send.isPending} onClick={() => send.mutate()}>
                   <Send />
-                  Send to all
+                  Send
                 </Button>
               </DialogFooter>
             </>
@@ -142,10 +194,43 @@ function SendNoteButton() {
               <DialogHeader>
                 <DialogTitle>Write a note</DialogTitle>
                 <DialogDescription>
-                  A release note from "{SIGNATURE}", shown to every user in a window they close with
-                  OK. Plain text, sent as typed: line breaks are kept, web addresses become links.
+                  A note from "{SIGNATURE}", shown in a window they close with OK. Plain text, sent
+                  as typed: line breaks are kept, web addresses become links. The text is kept in
+                  this browser until sent.
                 </DialogDescription>
               </DialogHeader>
+              <div className="space-y-2">
+                <Label htmlFor="note-audience">To</Label>
+                <select
+                  id="note-audience"
+                  value={audience}
+                  onChange={(event) => edit({ audience: event.target.value as NoteAudience })}
+                  className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
+                >
+                  <option value="all">Every user</option>
+                  <option value="leaders">The band leaders</option>
+                  <option value="band">The members of one band</option>
+                </select>
+              </div>
+              {audience === "band" && (
+                <div className="space-y-2">
+                  <Label htmlFor="note-band">Band</Label>
+                  <select
+                    id="note-band"
+                    required
+                    value={bandId}
+                    onChange={(event) => edit({ bandId: event.target.value })}
+                    className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
+                  >
+                    <option value="">Choose a band</option>
+                    {bands.map((band) => (
+                      <option key={band.id} value={band.id}>
+                        {band.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="space-y-2">
                 <Label htmlFor="note-text">Text</Label>
                 <Textarea
@@ -154,14 +239,14 @@ function SendNoteButton() {
                   rows={10}
                   maxLength={NOTIFICATION_TEXT_MAX_LENGTH}
                   value={text}
-                  onChange={(event) => setText(event.target.value)}
+                  onChange={(event) => edit({ text: event.target.value })}
                 />
               </div>
               <DialogFooter>
                 <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
                   Cancel
                 </Button>
-                <Button type="submit" disabled={!text.trim()}>
+                <Button type="submit" disabled={!text.trim() || (audience === "band" && !bandId)}>
                   <Eye />
                   Preview
                 </Button>
@@ -197,13 +282,25 @@ function Pushed() {
   );
 }
 
+/** Who a note went to (#373). */
+function Audience() {
+  const note = useRecordContext<TeamNote>();
+  if (!note) return null;
+  if (note.audience === "all") return <>Everyone</>;
+  if (note.audience === "leaders") return <>Band leaders</>;
+  return <>{note.band?.name ?? "A deleted band"}</>;
+}
+
 function Excerpt() {
   const note = useRecordContext<TeamNote>();
   if (!note) return null;
   return <p className="line-clamp-3 max-w-xl whitespace-pre-wrap">{note.text}</p>;
 }
 
-/** Notes sent by the team (#260), newest first, with how many of their recipients read them. */
+/**
+ * Notes sent by the team (#260), newest first, with who they went to (#373) and how many of their
+ * recipients read them.
+ */
 export function NotificationList() {
   return (
     <List
@@ -219,6 +316,9 @@ export function NotificationList() {
         </DataTable.Col>
         <DataTable.Col source="text" label="Text" disableSort>
           <Excerpt />
+        </DataTable.Col>
+        <DataTable.Col label="To" disableSort>
+          <Audience />
         </DataTable.Col>
         <DataTable.Col source="sentBy" label="Sent by" disableSort />
         <DataTable.Col label="Pushed to" disableSort>

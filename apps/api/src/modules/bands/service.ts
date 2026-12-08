@@ -466,3 +466,14 @@ export function updateBandGenre(
     return { name: band.name, slug: band.slug, genre: band.genre, logo: logoOf(band) };
   });
 }
+
+/**
+ * Whether a user leads a band, any band (#373), as an SQL condition: `userId` is an SQL
+ * expression (a column, or a parameter cast to uuid).
+ */
+export const leadsABand = (userId: SQL) =>
+  sql`exists (select 1 from ${bandMembers} where ${bandMembers}.${sql.identifier("user_id")} = ${userId} and ${bandMembers}.${sql.identifier("role")} = 'leader')`;
+
+/** Whether a user is a member of a band (#373), as an SQL condition on SQL expressions. */
+export const memberOfBand = (userId: SQL, bandId: SQL) =>
+  sql`exists (select 1 from ${bandMembers} where ${bandMembers}.${sql.identifier("user_id")} = ${userId} and ${bandMembers}.${sql.identifier("band_id")} = ${bandId})`;

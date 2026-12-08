@@ -1,5 +1,5 @@
-import type { Language } from "@coverband/shared";
-import { and, asc, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import type { Language, NoteAudience } from "@coverband/shared";
+import { and, asc, count, desc, eq, inArray, isNull, type SQL, sql } from "drizzle-orm";
 import {
   isPushService,
   type PushResult,
@@ -15,17 +15,47 @@ import {
   pushSubscriptions,
   users,
 } from "../../core/db/schema";
+import { AppError } from "../../core/errors";
 import type { Logger } from "../../core/log";
+import { bandOf, leadsABand, memberOfBand } from "../bands/service";
+
+/** Who a team note is for (#373): everyone, band leaders, or one band's members. */
+export type NoteTarget = { audience: NoteAudience; bandId?: string | undefined };
+
+/** A notification's own column, written with its table (it's read inside other tables' queries). */
+const noteColumn = (name: string) => sql`${notifications}.${sql.identifier(name)}`;
 
 /**
- * Sends a note from the app's team (#260): every user whose account exists now sees it, in a
- * modal, until they read it.
+ * Whether a user is in a note's audience (#373), as an SQL condition: `userId` an SQL expression,
+ * `audience` and `bandId` the note's columns or values.
  */
-export async function sendTeamNote(db: Db, text: string, adminId: string) {
+const inAudience = (userId: SQL, audience: SQL, bandId: SQL) =>
+  sql`(${audience} = 'all' or (${audience} = 'leaders' and ${leadsABand(userId)}) or (${audience} = 'band' and ${memberOfBand(userId, bandId)}))`;
+
+/** The same, against the notification row of the query. */
+const inNoteAudience = (userId: SQL) =>
+  inAudience(userId, noteColumn("audience"), noteColumn("band_id"));
+
+/**
+ * Sends a note from the app's team (#260) to its audience (#373): those of its users whose account
+ * exists now see it, in a modal, until they read it. A band that doesn't exist is a 404.
+ */
+export async function sendTeamNote(db: Db, text: string, adminId: string, target: NoteTarget) {
+  const bandId = target.audience === "band" ? (target.bandId ?? null) : null;
+  if (target.audience === "band" && !(bandId && (await bandOf(db, bandId)))) {
+    throw new AppError("not_found", "Band not found");
+  }
   return db.transaction(async (tx) => {
     const [note] = await tx
       .insert(notifications)
-      .values({ kind: "admin-modal", sender: "team", text, sentById: adminId })
+      .values({
+        kind: "admin-modal",
+        sender: "team",
+        text,
+        sentById: adminId,
+        audience: target.audience,
+        bandId,
+      })
       .returning({ id: notifications.id });
     if (!note) throw new Error("Notification not inserted");
     await recordActivity(tx, {
@@ -33,7 +63,7 @@ export async function sendTeamNote(db: Db, text: string, adminId: string) {
       bandId: null,
       actorId: adminId,
       target: { type: "notification", id: note.id },
-      data: { kind: "admin-modal" },
+      data: { kind: "admin-modal", audience: target.audience },
     });
     return note;
   });
@@ -41,7 +71,9 @@ export async function sendTeamNote(db: Db, text: string, adminId: string) {
 
 /** The admin app's list of sent notes, newest first, with how many of their recipients read them. */
 export async function teamNotePage(db: Db, query: { page: number; perPage: number }) {
-  const recipients = sql<number>`(select count(*) from ${users} where ${users.createdAt} < ${notifications.sentAt})`;
+  // Recipients (#373): the audience's users whose account existed when it was sent.
+  const userId = sql`${users}.${sql.identifier("id")}`;
+  const recipients = sql<number>`(select count(*) from ${users} where ${users}.${sql.identifier("created_at")} < ${noteColumn("sent_at")} and ${inNoteAudience(userId)})`;
   const readers = sql<number>`(select count(*) from ${notificationReads} where ${notificationReads.notificationId} = ${notifications.id})`;
   const devices = (status: PushResult) =>
     sql<number>`(select count(*) from ${pushDeliveries} where ${pushDeliveries.notificationId} = ${notifications.id} and ${pushDeliveries.status} = ${status})`.mapWith(
@@ -55,6 +87,8 @@ export async function teamNotePage(db: Db, query: { page: number; perPage: numbe
         text: notifications.text,
         sentAt: notifications.sentAt,
         sentBy: users.name,
+        audience: notifications.audience,
+        bandId: notifications.bandId,
         recipients: recipients.mapWith(Number),
         readers: readers.mapWith(Number),
         // Pushed to (#262): delivered to their push service, or not.
@@ -69,12 +103,26 @@ export async function teamNotePage(db: Db, query: { page: number; perPage: numbe
       .offset((query.page - 1) * query.perPage),
     db.select({ count: count() }).from(notifications).where(where),
   ]);
-  return { data: rows, total: total?.count ?? 0 };
+  const names = new Map<string, string>();
+  for (const bandId of new Set(rows.map((row) => row.bandId))) {
+    if (bandId) names.set(bandId, (await bandOf(db, bandId))?.name ?? "");
+  }
+  const data = rows.map(({ bandId, ...row }) => ({
+    ...row,
+    band: bandId ? { id: bandId, name: names.get(bandId) ?? "" } : null,
+  }));
+  return { data, total: total?.count ?? 0 };
 }
 
-/** What a user may read: the notifications sent since their account was created. */
+/**
+ * What a user may read: the notifications sent since their account was created, for an audience
+ * they're in now (#373: everyone, band leaders, their band's members).
+ */
 const forUser = (userId: string) =>
-  sql`${notifications.sentAt} > (select ${users.createdAt} from ${users} where ${users.id} = ${userId})`;
+  and(
+    sql`${notifications.sentAt} > (select ${users.createdAt} from ${users} where ${users.id} = ${userId})`,
+    inNoteAudience(sql`${userId}::uuid`),
+  );
 
 /** A user's unread notifications, oldest first: the app shows them one after another. */
 export async function unreadNotifications(db: Db, userId: string) {
@@ -285,13 +333,26 @@ const tally = (results: readonly { status: PushResult }[]) => ({
 });
 
 /**
- * Pushes a team note to every subscribed device (#262), during the admin's request: each push
+ * Pushes a team note to every subscribed device of its audience (#262, #373), during the admin's request: each push
  * service gets it within seconds, opening the app shows the note. One delivery row per device;
  * devices their push service says are gone are deleted; failures are logged (the note itself is
  * already sent: the app shows it anyway). Returns how many devices it reached and missed.
  */
-export async function pushTeamNote(deps: PushDeps, note: { id: string; text: string }) {
-  const subscriptions = await deps.db.select(targetColumns).from(pushSubscriptions);
+export async function pushTeamNote(
+  deps: PushDeps,
+  note: { id: string; text: string } & NoteTarget,
+) {
+  // Only the devices of the note's audience (#373).
+  const subscriptions = await deps.db
+    .select(targetColumns)
+    .from(pushSubscriptions)
+    .where(
+      inAudience(
+        sql`${pushSubscriptions}.${sql.identifier("user_id")}`,
+        sql`${note.audience}`,
+        sql`${note.bandId ?? null}::uuid`,
+      ),
+    );
   const body = pushBody(note.text);
   const results = await sendPushes(
     deps,
