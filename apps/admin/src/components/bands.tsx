@@ -8,6 +8,7 @@ import { SearchInput } from "@/components/admin/search-input";
 import { Show } from "@/components/admin/show";
 import { ToggleFilterButton } from "@/components/admin/toggle-filter-button";
 import { BandActions } from "@/components/band-actions";
+import { BandInviteButton } from "@/components/invitations";
 import { MemberRoleButton } from "@/components/member-role";
 import { StorageRing } from "@/components/storage-ring";
 import { Badge } from "@/components/ui/badge";
@@ -172,7 +173,7 @@ function BandPage() {
         <BandActions band={band} />
       </div>
       <div className="grid gap-4 lg:grid-cols-3">
-        <Section title="Lineup">
+        <Section title="Lineup" action={<BandInviteButton band={band} />}>
           {band.lineup.length === 0 ? (
             <p className="text-muted-foreground">No members.</p>
           ) : (

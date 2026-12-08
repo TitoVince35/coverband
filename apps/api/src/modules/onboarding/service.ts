@@ -39,8 +39,8 @@ export type OnboardingInput = {
 
 /**
  * Accepts an invitation, all in one transaction: creates the account (if needed), then either the
- * band and the leader membership (band leader invitation) or the musician membership of the
- * inviting band, and consumes the invitation. Someone who already has an account must be logged
+ * band and the leader membership (a new band's leader) or the membership of the inviting band
+ * with the invitation's role, and consumes the invitation. Someone who already has an account must be logged
  * in with it.
  */
 export async function acceptInvitation(
@@ -84,23 +84,25 @@ export async function acceptInvitation(
       );
     }
 
+    // An invitation with a band joins it, with its role (a band leader too, #386); a band
+    // leader's without one creates their band.
     let band: { id: string; slug: string };
-    if (invitation.role === "leader") {
+    if (invitation.bandId) {
+      const joined = await bandOf(tx, invitation.bandId);
+      if (!joined) throw new AppError("invitation_not_found", "Invitation not found");
+      band = { id: invitation.bandId, slug: joined.slug };
+    } else if (invitation.role === "leader") {
       if (!input.bandName) {
         throw new AppError("bad_request", "Band name is required");
       }
       band = await createBand(tx, { name: input.bandName, genre: input.genre }, userId);
     } else {
-      const joined = invitation.bandId ? await bandOf(tx, invitation.bandId) : null;
-      if (!invitation.bandId || !joined) {
-        throw new AppError("invitation_not_found", "Invitation not found");
-      }
-      band = { id: invitation.bandId, slug: joined.slug };
+      throw new AppError("invitation_not_found", "Invitation not found");
     }
 
     await addMember(
       tx,
-      { bandId: band.id, userId, role: invitation.role },
+      { bandId: band.id, userId, role: invitation.role, founder: !invitation.bandId },
       input.instrument ? cleanInstruments([input.instrument]) : [],
       invitation.id,
     );

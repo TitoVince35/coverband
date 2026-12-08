@@ -183,22 +183,33 @@ export function JournalList({
             ? t("journal.genreRemoved", { name })
             : entry.action === "band.logo_changed" && "logo" in entry && entry.logo === "removed"
               ? t("journal.logoRemoved", { name })
-              : entry.action === "member.role_changed" &&
-                  "role" in entry &&
-                  entry.role === "musician"
-                ? t("journal.memberMadeMusician", {
-                    name,
-                    member: "member" in entry && entry.member ? entry.member : t("journal.aMember"),
-                  })
-                : t(SENTENCES[entry.action], {
-                    name,
-                    genre: "genre" in entry ? entry.genre : "",
-                    song,
-                    setlist,
-                    gig,
-                    member: "member" in entry && entry.member ? entry.member : t("journal.aMember"),
-                    status: statusWord(entry),
-                  });
+              : entry.action.startsWith("invitation.") && "role" in entry && entry.role === "leader"
+                ? t(
+                    entry.action === "invitation.sent"
+                      ? "journal.invitationSentLeader"
+                      : entry.action === "invitation.resent"
+                        ? "journal.invitationResentLeader"
+                        : "journal.invitationRevokedLeader",
+                    { name },
+                  )
+                : entry.action === "member.role_changed" &&
+                    "role" in entry &&
+                    entry.role === "musician"
+                  ? t("journal.memberMadeMusician", {
+                      name,
+                      member:
+                        "member" in entry && entry.member ? entry.member : t("journal.aMember"),
+                    })
+                  : t(SENTENCES[entry.action], {
+                      name,
+                      genre: "genre" in entry ? entry.genre : "",
+                      song,
+                      setlist,
+                      gig,
+                      member:
+                        "member" in entry && entry.member ? entry.member : t("journal.aMember"),
+                      status: statusWord(entry),
+                    });
         const parts = splitAtMarker(sentence);
         let text: ReactNode = sentence;
         if (parts && entry.target && linkText) {

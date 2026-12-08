@@ -418,14 +418,17 @@ export function membersOf(db: Db, bandId: string) {
     .orderBy(asc(bandMembers.joinedAt));
 }
 
-/** Someone joins a band (accepting an invitation), with their instruments in it. */
+/**
+ * Someone joins a band (accepting an invitation), with their instruments in it. `founder`: the
+ * band leader who just created it; the journals leave their join out ("created the band").
+ */
 export async function addMember(
   tx: Tx,
-  member: { bandId: string; userId: string; role: BandRole },
+  member: { bandId: string; userId: string; role: BandRole; founder?: boolean },
   instruments: readonly Instrument[],
   invitationId: string,
 ) {
-  const { bandId, userId, role } = member;
+  const { bandId, userId, role, founder = false } = member;
   const [existing] = await tx
     .select({ userId: bandMembers.userId })
     .from(bandMembers)
@@ -438,7 +441,7 @@ export async function addMember(
     bandId,
     actorId: userId,
     target: { type: "user", id: userId },
-    data: { role, invitationId },
+    data: { role, invitationId, ...(founder ? { founder: true } : {}) },
   });
 }
 

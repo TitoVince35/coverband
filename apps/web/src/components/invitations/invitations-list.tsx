@@ -26,6 +26,8 @@ export type Invitation = {
   status: "pending" | "expired" | "accepted" | "revoked";
   expiresAt: string;
   invitedBy: string;
+  /** A band leader invited by an admin (#386); musicians otherwise. */
+  role?: "leader" | "musician";
 };
 
 export type InvitationsListProps = {
@@ -99,6 +101,13 @@ export function InvitationsList({
                       <Badge variant={expired ? "destructive" : "secondary"}>
                         {expired ? t("invitations.expired") : t("invitations.pending")}
                       </Badge>
+                      {invitation.role === "leader" && (
+                        <Badge>
+                          <span className="inline-block first-letter:uppercase">
+                            {t("band.roles.leader")}
+                          </span>
+                        </Badge>
+                      )}
                     </div>
                     <p className="text-muted-foreground text-xs">
                       {expired

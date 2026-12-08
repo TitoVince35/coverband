@@ -35,7 +35,7 @@ export type JournalDetails = {
   genre?: string | null;
   /** The member made band leader's current display name (null once deleted), #384. */
   member?: string | null;
-  /** The role an admin gave a member (#385). */
+  /** The role an admin gave a member (#385), or an invitation's (#386). */
   role?: string | null;
   /** A logo change: removed, or anything else (added, replaced, another background). */
   logo?: "changed" | "removed";
@@ -88,8 +88,9 @@ export async function bandJournal(
         // One song's history (#286): only its own events, its documents' included.
         target && eq(activity.targetType, target.type),
         target && eq(activity.targetId, target.id),
-        // A band leader joins by creating the band: "created the band" says it already.
-        sql`not (${activity.action} = 'member.joined' and coalesce(${activity.data}->>'role', '') = 'leader')`,
+        // The founder joins by creating the band: "created the band" says it already (#386:
+        // another band leader's join shows).
+        sql`not (${activity.action} = 'member.joined' and coalesce(${activity.data}->>'founder', '') = 'true')`,
       ),
     )
     .orderBy(desc(activity.createdAt), desc(activity.id))
@@ -132,7 +133,7 @@ export type ActivityFeedQuery = {
  * Every band's activity and the account events, newest first, for the admin console (#374):
  * the band journal's entries plus their band (null outside one) and who did it (their id, for
  * filtering by them). Left out: notes being read (the notes' "Read by" counts them) and a band
- * leader joining the band they create.
+ * leader joining the band they create (`founder`, #386).
  */
 export async function activityFeed(
   db: Db,
@@ -141,7 +142,7 @@ export async function activityFeed(
 ) {
   const conditions: (SQL | undefined)[] = [
     sql`${activity.action} <> 'notification.read'`,
-    sql`not (${activity.action} = 'member.joined' and coalesce(${activity.data}->>'role', '') = 'leader')`,
+    sql`not (${activity.action} = 'member.joined' and coalesce(${activity.data}->>'founder', '') = 'true')`,
   ];
   if (query.bandId) conditions.push(eq(activity.bandId, query.bandId));
   if (query.actorId) conditions.push(eq(activity.actorId, query.actorId));

@@ -1,4 +1,4 @@
-import { invitationBody } from "@coverband/shared/schemas";
+import { bandInvitationBody, invitationBody } from "@coverband/shared/schemas";
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -9,12 +9,13 @@ import { validationHook } from "../../core/http/validation";
 import type { AppDeps } from "../../deps";
 import { requireLeader, requireMember } from "../bands/guard";
 import {
-  type InvitationScope,
+  bandInvitationScope,
+  bandInvitations,
+  bandScopeOf,
   invite,
   LEADER_INVITATIONS,
-  listAllMusicianInvitations,
+  listAllBandInvitations,
   listInvitations,
-  musicianInvitationScope,
   resendInvitation,
   revokeInvitation,
 } from "./service";
@@ -62,8 +63,9 @@ export function leaderInvitationRoutes(deps: AppDeps) {
 }
 
 /**
- * Every band's musician invitations (/api/admin/band-invitations, #372), for application admins:
- * the open ones, sent again or revoked as their band leader would.
+ * Every band's invitations (/api/admin/band-invitations, #372), for application admins: the open
+ * ones, sent again or revoked as their band leader would; an admin also invites someone into a
+ * band, as a musician or a band leader (#386).
  */
 export function adminBandInvitationRoutes(deps: AppDeps) {
   const limit = rateLimitUser(deps.db, INVITATION_EMAILS);
@@ -72,12 +74,19 @@ export function adminBandInvitationRoutes(deps: AppDeps) {
       .use(requireAdmin)
       // In react-admin's shape: a list is `{ data, total }`, a record `{ data }`.
       .get("/", async (c) => {
-        const data = await listAllMusicianInvitations(deps);
+        const data = await listAllBandInvitations(deps);
         return c.json({ data, total: data.length });
+      })
+      .post("/", limit, zValidator("json", bandInvitationBody, validationHook), async (c) => {
+        const { bandId, ...input } = c.req.valid("json");
+        const scope = await bandScopeOf(deps.db, bandId);
+        if (!scope) return apiError(c, 404, "Band not found");
+        const invitation = await invite(deps, scope, { ...input, invitedById: c.var.user.id });
+        return c.json({ data: { id: invitation.id } }, 201);
       })
       .post("/:id/resend", limit, zValidator("param", idParam, validationHook), async (c) => {
         const { id } = c.req.valid("param");
-        const scope = await musicianInvitationScope(deps.db, id);
+        const scope = await bandInvitationScope(deps.db, id);
         const invitation = scope && (await resendInvitation(deps, scope, id, c.var.user.id));
         return invitation
           ? c.json({ data: { id: invitation.id } })
@@ -85,20 +94,20 @@ export function adminBandInvitationRoutes(deps: AppDeps) {
       })
       .delete("/:id", zValidator("param", idParam, validationHook), async (c) => {
         const { id } = c.req.valid("param");
-        const scope = await musicianInvitationScope(deps.db, id);
+        const scope = await bandInvitationScope(deps.db, id);
         const revoked = scope && (await revokeInvitation(deps, scope, id, c.var.user.id));
         return revoked ? c.json({ data: { id } }) : apiError(c, 404, "Invitation not found");
       })
   );
 }
 
-/** A band's musician invitations (/api/bands/:bandSlug/invitations), sent by its band leader. */
+/**
+ * A band's invitations (/api/bands/:bandSlug/invitations), for its band leaders: they invite
+ * musicians, and see, send again or revoke every open one, an admin's too (#386).
+ */
 export function bandInvitationRoutes(deps: AppDeps) {
   const limit = rateLimitUser(deps.db, INVITATION_EMAILS);
-  const musiciansOf = (band: { id: string; name: string }): InvitationScope => ({
-    role: "musician",
-    band,
-  });
+  const musiciansOf = bandInvitations;
   return new Hono<SessionEnv>()
     .use(requireMember(deps.db))
     .use(requireLeader)
