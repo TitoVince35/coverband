@@ -2,9 +2,9 @@ import { expect, type Page, test } from "@playwright/test";
 import { ADMIN_APP_URL } from "./playwright.config";
 import {
   ADMIN,
-  adminAppLogin,
   addGig,
   addSetlist,
+  adminAppLogin,
   type Band,
   dateIn,
   login,
