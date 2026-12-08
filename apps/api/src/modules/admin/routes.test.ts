@@ -6,13 +6,17 @@ import {
   activity,
   bandMembers,
   bands,
+  contacts,
+  gigs,
   invitations,
   memberInstruments,
   pushSubscriptions,
   rateLimits,
+  setlists,
   songDocuments,
   songs,
   users,
+  venues,
 } from "../../core/db/schema";
 import { hit } from "../../core/http/rate-limit";
 import { activityOf, createTestDeps } from "../../test-deps";
@@ -20,6 +24,7 @@ import { INVITATION_EMAILS } from "../invitations/routes";
 import {
   hashToken,
   INVITATION_TTL_MS,
+  invite,
   inviteLeader,
   listLeaderInvitations,
 } from "../invitations/service";
@@ -232,6 +237,104 @@ describe.skipIf(!databaseUrl)("admin API", () => {
       });
     });
 
+    test("what a band does with the app; the list sorts by last activity, filters quiet bands (#371)", async () => {
+      const beta = ids.beta ?? "";
+      await db.insert(setlists).values([
+        { bandId: beta, title: "Summer", updatedAt: new Date(Date.UTC(2026, 0, 1)) },
+        { bandId: beta, title: "Old set", archivedAt: new Date(), updatedAt: new Date() },
+      ]);
+      const [venue] = await db
+        .insert(venues)
+        .values({ bandId: beta, name: "Le Bar'Hic", city: "Rennes" })
+        .returning({ id: venues.id });
+      await db.insert(contacts).values({ bandId: beta, name: "Sam", type: "organizer" });
+      await db.insert(gigs).values([
+        { bandId: beta, date: "2099-06-01", venueId: venue?.id ?? null },
+        { bandId: beta, date: "2020-06-01", title: "Fête de la musique" },
+      ]);
+      // Beta acted just now, Gamma long ago, Alpha never.
+      await db.insert(activity).values([
+        {
+          bandId: beta,
+          actorId: adminId,
+          action: "song.added",
+          targetType: "song",
+          targetId: beta,
+        },
+        {
+          bandId: ids.gamma ?? "",
+          actorId: adminId,
+          action: "song.added",
+          targetType: "song",
+          targetId: beta,
+          createdAt: new Date(Date.UTC(2020, 0, 1)),
+        },
+      ]);
+
+      const { data } = (await (await call(`/bands/${beta}`)).json()) as {
+        data: Record<string, unknown> & { lastActivityAt: string | null };
+      };
+      expect(data).toMatchObject({
+        setlists: { current: 1, archived: 1, lastEdited: { title: "Old set" } },
+        gigs: {
+          upcoming: 1,
+          past: 1,
+          next: { date: "2099-06-01", title: null, venue: "Le Bar'Hic" },
+        },
+        venues: 1,
+        contacts: 1,
+      });
+      expect(Date.now() - new Date(data.lastActivityAt ?? 0).getTime()).toBeLessThan(60_000);
+
+      const byActivity = (await (
+        await call(`/bands?q=${run}&sort=lastActivity&order=desc`)
+      ).json()) as { data: { name: string; lastActivityAt: string | null }[] };
+      expect(byActivity.data.map((b) => b.name)).toEqual([
+        `Beta ${run}`,
+        `Gamma_% ${run}`,
+        `Alpha ${run}`,
+      ]);
+      expect(byActivity.data[0]?.lastActivityAt).not.toBeNull();
+      expect(byActivity.data[2]?.lastActivityAt).toBeNull();
+      const quiet = await list(`q=${run}&quiet=true&sort=name`);
+      expect(quiet.data.map((b) => b.name)).toEqual([`Alpha ${run}`, `Gamma_% ${run}`]);
+    });
+
+    test("the homepage's trends by week, and every band's coming gigs (#375)", async () => {
+      const inDays = (days: number) => {
+        const date = new Date();
+        date.setUTCDate(date.getUTCDate() + days);
+        return date.toISOString().slice(0, 10);
+      };
+      await db.insert(gigs).values([
+        { bandId: ids.alpha ?? "", date: inDays(2), title: `Soon ${run}` },
+        { bandId: ids.alpha ?? "", date: inDays(20), title: `Later ${run}` },
+      ]);
+      const res = await call("/trends");
+      expect(res.status).toBe(200);
+      const { weeks, gigs: coming } = (await res.json()) as {
+        weeks: { week: string; people: number; songs: number }[];
+        gigs: { title: string; band: { name: string } }[];
+      };
+      expect(weeks).toHaveLength(12);
+      // Mondays, one week apart, the last one this week.
+      expect(weeks.every((w) => new Date(`${w.week}T12:00:00Z`).getUTCDay() === 1)).toBe(true);
+      expect(Date.now() - new Date(`${weeks.at(-1)?.week}T00:00:00Z`).getTime()).toBeLessThan(
+        8 * 24 * 60 * 60 * 1000,
+      );
+      // Beta's song added just now (#371's test) counts this week.
+      expect(weeks.at(-1)?.songs).toBeGreaterThanOrEqual(1);
+      expect(weeks.at(-1)?.people).toBeGreaterThanOrEqual(1);
+      const ours = coming.filter((gig) => gig.title?.endsWith(run));
+      expect(ours).toEqual([
+        expect.objectContaining({
+          title: `Soon ${run}`,
+          band: { id: ids.alpha, name: `Alpha ${run}` },
+        }),
+      ]);
+      expect((await call("/trends", { cookie: await login(userEmail) })).status).toBe(403);
+    });
+
     test("a suspended band only says so to its members, until it's enabled again (#248)", async () => {
       const userCookie = await login(userEmail);
       const bandPage = () =>
@@ -390,6 +493,126 @@ describe.skipIf(!databaseUrl)("admin API", () => {
       expect((await page(`q=${run2}&bandless=true`)).data.map((u) => u.email)).toEqual([
         email("solo"),
       ]);
+    });
+
+    test("last activity and recent changes; sorted by it, the inactive filter (#372)", async () => {
+      // Lea changed something twice lately, Max long ago, Solo never.
+      const change = (userId: string, createdAt?: Date) => ({
+        bandId,
+        actorId: userId,
+        action: "song.added" as const,
+        targetType: "song" as const,
+        targetId: bandId,
+        ...(createdAt && { createdAt }),
+      });
+      await db
+        .insert(activity)
+        .values([
+          change(ids.lea ?? ""),
+          change(ids.lea ?? ""),
+          change(ids.max ?? "", new Date(Date.UTC(2020, 0, 1))),
+        ]);
+      type Active = { email: string; lastActivityAt: string | null; recentChanges: number };
+      const sorted = (await page(`q=${run2}&sort=lastActivity&order=desc`)) as unknown as {
+        data: Active[];
+      };
+      expect(sorted.data.map((u) => [u.email, u.recentChanges])).toEqual([
+        [email("lea"), 2],
+        [email("max"), 0],
+        [email("solo"), 0],
+      ]);
+      expect(sorted.data[2]?.lastActivityAt).toBeNull();
+      expect((await page(`q=${run2}&inactive=true&sort=email`)).data.map((u) => u.email)).toEqual([
+        email("max"),
+        email("solo"),
+      ]);
+      const lea = (await (await call(`/users/${ids.lea}`)).json()) as { data: Active };
+      expect(lea.data.recentChanges).toBe(2);
+      expect(lea.data.lastActivityAt).not.toBeNull();
+    });
+
+    test("the activity feed: every band's, filtered by band, user and kind (#374)", async () => {
+      // A note being read isn't in the feed.
+      await db.insert(activity).values({
+        bandId: null,
+        actorId: ids.lea ?? "",
+        action: "notification.read",
+        targetType: "notification",
+        targetId: bandId,
+      });
+      type Feed = {
+        data: { action: string; actorName: string; band: { name: string } | null }[];
+        total: number;
+      };
+      const feed = async (query: string) =>
+        (await (await call(`/activity?${query}`)).json()) as Feed;
+      const ofBand = await feed(`bandId=${bandId}`);
+      expect(ofBand.total).toBe(3);
+      expect(
+        ofBand.data.every((e) => e.action === "song.added" && e.band?.name === `Duo ${run2}`),
+      ).toBe(true);
+      expect(ofBand.data.map((e) => e.actorName)).toEqual([
+        `lea ${run2}`,
+        `lea ${run2}`,
+        `max ${run2}`,
+      ]);
+      expect((await feed(`actorId=${ids.lea}`)).total).toBe(2);
+      expect((await feed(`bandId=${bandId}&kind=songs`)).total).toBe(3);
+      expect((await feed(`bandId=${bandId}&kind=gigs`)).total).toBe(0);
+      const paged = await feed(`bandId=${bandId}&perPage=2&page=2`);
+      expect(paged.data).toHaveLength(1);
+      expect((await call("/activity?kind=parties")).status).toBe(400);
+      expect((await call("/activity", { cookie: await login(email("solo")) })).status).toBe(403);
+    });
+
+    test("every band's open musician invitations: sent again, revoked (#372)", async () => {
+      const scope = { role: "musician" as const, band: { id: bandId, name: `Duo ${run2}` } };
+      const invited = await invite(deps, scope, {
+        email: email("guest"),
+        language: "fr",
+        invitedById: ids.lea ?? "",
+      });
+      const list = async () =>
+        (await (await call("/band-invitations")).json()) as {
+          data: {
+            id: string;
+            email: string;
+            band: { name: string };
+            invitedBy: string;
+            status: string;
+          }[];
+        };
+      const row = (await list()).data.find((i) => i.id === invited.id);
+      expect(row).toMatchObject({
+        email: email("guest"),
+        band: { name: `Duo ${run2}` },
+        invitedBy: `lea ${run2}`,
+        status: "pending",
+      });
+      const sent = mailer.sent.length;
+      expect(
+        (await call(`/band-invitations/${invited.id}/resend`, { method: "POST" })).status,
+      ).toBe(200);
+      expect(mailer.sent.length).toBe(sent + 1);
+      expect((await call(`/band-invitations/${invited.id}`, { method: "DELETE" })).status).toBe(
+        200,
+      );
+      expect((await list()).data.some((i) => i.id === invited.id)).toBe(false);
+      expect((await call(`/band-invitations/${invited.id}`, { method: "DELETE" })).status).toBe(
+        404,
+      );
+      // A band leader invitation isn't one of them.
+      const leader = await inviteLeader(deps, {
+        email: email("boss"),
+        language: "en",
+        invitedById: adminId,
+      });
+      expect((await call(`/band-invitations/${leader.id}/resend`, { method: "POST" })).status).toBe(
+        404,
+      );
+      expect((await call("/band-invitations", { cookie: await login(email("solo")) })).status).toBe(
+        403,
+      );
     });
 
     test("a user's page: the last session, and the link to view the app as them", async () => {

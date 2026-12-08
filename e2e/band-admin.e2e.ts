@@ -1,6 +1,17 @@
 import { expect, type Page, test } from "@playwright/test";
 import { ADMIN_APP_URL } from "./playwright.config";
-import { ADMIN, adminAppLogin, type Band, login, newBand, openAdminRow, PASSWORD } from "./support";
+import {
+  ADMIN,
+  addGig,
+  addSetlist,
+  adminAppLogin,
+  type Band,
+  dateIn,
+  login,
+  newBand,
+  openAdminRow,
+  PASSWORD,
+} from "./support";
 
 // The admin app and a band (#246 to #249): the band leader kept out, viewed as, the band
 // suspended, then deleted.
@@ -73,6 +84,88 @@ async function adminBandPage(page: Page) {
   await openAdminRow(page, band.name);
   await expect(page.getByRole("heading", { name: band.name })).toBeVisible();
 }
+
+test("an admin sees what the band does: setlists, gigs, last activity (#371)", async ({ page }) => {
+  await addSetlist(band, "Summer tour", [{ songs: [] }]);
+  await addGig(band, { date: dateIn(10), title: "Fête du port" });
+  await adminBandPage(page);
+  await expect(page.getByText("Last edited: Summer tour", { exact: false })).toBeVisible();
+  await expect(page.getByText(/Next: .*Fête du port/)).toBeVisible();
+  await expect(page.getByText(/last activity (?!never)/)).toBeVisible();
+  // The list: sorted by last activity, and this band isn't quiet.
+  await page.goto(`${ADMIN_APP_URL}/#/bands`);
+  await expect(page.getByRole("button", { name: "Last activity" })).toBeVisible();
+  await page.getByPlaceholder("Search by name").fill(band.name);
+  await expect(page.getByText("1-1 of 1")).toBeVisible();
+  await page.getByRole("button", { name: "Quiet for 30 days" }).click();
+  await expect(page.getByText("No results found")).toBeVisible();
+});
+
+test("an admin sees the band leader's musician invitation and revokes it (#372)", async ({
+  page,
+}) => {
+  const email = `invited-${Date.now()}@e2e.localhost`;
+  const sent = await band.leader.request.post(`/api/bands/${band.slug}/invitations`, {
+    data: { email, language: "en" },
+  });
+  expect(sent.ok()).toBe(true);
+  await adminAppLogin(page, ADMIN, PASSWORD);
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await page.goto(`${ADMIN_APP_URL}/#/band-invitations`);
+  const row = page.getByRole("row").filter({ hasText: email });
+  await expect(row.getByText(band.name)).toBeVisible();
+  await row.getByRole("button", { name: "Revoke" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Revoke" }).click();
+  await expect(page.getByText("Invitation revoked")).toBeVisible();
+  await expect(row).toBeHidden();
+});
+
+test("an admin writes a note to the band's members only; the draft is kept (#373)", async ({
+  page,
+}) => {
+  const text = `E2E band note ${Date.now()}`;
+  await adminAppLogin(page, ADMIN, PASSWORD);
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await page.goto(`${ADMIN_APP_URL}/#/notifications`);
+  await page.getByRole("button", { name: "Write a note" }).click();
+  await page.getByLabel("To", { exact: true }).selectOption({ label: "The members of one band" });
+  await page.getByLabel("Band", { exact: true }).selectOption({ label: band.name });
+  await page.getByLabel("Text").fill(text);
+  // Closed and opened again: still there.
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Write a note" }).click();
+  await expect(page.getByLabel("Text")).toHaveValue(text);
+  await page.getByRole("button", { name: "Preview" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(`Send this note to the members of ${band.name}?`)).toBeVisible();
+  await dialog.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByText(`Note sent to the members of ${band.name}`)).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: text })).toContainText(band.name);
+
+  // The band leader sees it; the admin, in no band, doesn't.
+  await leader.goto("/");
+  const note = leader.getByRole("alertdialog");
+  await expect(note).toContainText(text);
+  await note.getByRole("button", { name: "OK" }).click();
+  const web = await page.context().newPage();
+  await login(web, ADMIN, PASSWORD);
+  await expect(web.getByRole("alertdialog").filter({ hasText: text })).toBeHidden();
+  await web.close();
+});
+
+test("an admin follows the band's activity in the feed, by kind (#374)", async ({ page }) => {
+  await adminBandPage(page);
+  await page.getByRole("link", { name: "All its activity" }).click();
+  await expect(page.getByText(`Band: ${band.name}`)).toBeVisible();
+  await expect(page.getByText(/created the setlist “Summer tour”/)).toBeVisible();
+  await page.getByLabel("Kind").click();
+  await page.getByRole("option", { name: "Gigs, venues and contacts" }).click();
+  await expect(page.getByText(/created the gig “Fête du port”/)).toBeVisible();
+  await expect(page.getByText(/created the setlist/)).toBeHidden();
+  // The band's filter removed: every band's gigs.
+  await page.getByRole("button", { name: `Remove the filter Band: ${band.name}` }).click();
+  await expect(page.getByText(`Band: ${band.name}`)).toBeHidden();
+});
 
 test("an admin suspends the band: its members only see that, until it's enabled (#248)", async ({
   page,

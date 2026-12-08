@@ -29,7 +29,12 @@ type Invitation = {
   createdAt: string;
   expiresAt: string;
   status: "pending" | "expired";
+  /** A musician's invitation (#372): the band it's for. */
+  band?: { id: string; name: string };
 };
+
+/** The two lists: band leader invitations (#250) and every band's musician invitations (#372). */
+type InvitationResource = "invitations" | "band-invitations";
 
 /** Invites a band leader (#250): an email with a link to create their band, valid 48 hours. */
 function InviteButton() {
@@ -131,7 +136,7 @@ function Status() {
 }
 
 /** Sending again (a new link, 48 more hours) and revoking (the link stops working). */
-function RowActions() {
+function RowActions({ resource }: { resource: InvitationResource }) {
   const invitation = useRecordContext<Invitation>();
   const dataProvider = useDataProvider<AdminDataProvider>();
   const notify = useNotify();
@@ -139,7 +144,7 @@ function RowActions() {
   const [revoking, setRevoking] = useState(false);
   const onError = (error: Error) => notify(error.message, { type: "error" });
   const resend = useMutation({
-    mutationFn: (id: string) => dataProvider.resendInvitation(id),
+    mutationFn: (id: string) => dataProvider.resendInvitation(resource, id),
     onSuccess: () => {
       notify(`Invitation sent again to ${invitation?.email}`, { type: "success" });
       refresh();
@@ -148,7 +153,7 @@ function RowActions() {
   });
   const revoke = useMutation({
     mutationFn: (invitation: Invitation) =>
-      dataProvider.delete("invitations", { id: invitation.id, previousData: invitation }),
+      dataProvider.delete(resource, { id: invitation.id, previousData: invitation }),
     onSuccess: () => {
       setRevoking(false);
       notify("Invitation revoked", { type: "success" });
@@ -210,7 +215,45 @@ export function InvitationList() {
           <Status />
         </DataTable.Col>
         <DataTable.Col label="" disableSort>
-          <RowActions />
+          <RowActions resource="invitations" />
+        </DataTable.Col>
+      </DataTable>
+    </List>
+  );
+}
+
+function BandName() {
+  return <>{useRecordContext<Invitation>()?.band?.name}</>;
+}
+
+/**
+ * Every band's musician invitations still open (#372), sent by their band leaders: pending or
+ * expired, newest first; sent again or revoked here as the band leader would.
+ */
+export function BandInvitationList() {
+  return (
+    <List
+      title="Musician invitations"
+      exporter={false}
+      actions={false}
+      pagination={false}
+      empty={false}
+    >
+      <DataTable bulkActionButtons={false} rowClick={false}>
+        <DataTable.Col label="Band" disableSort>
+          <BandName />
+        </DataTable.Col>
+        <DataTable.Col source="email" label="Email" disableSort />
+        <DataTable.Col source="language" label="Language" disableSort />
+        <DataTable.Col source="invitedBy" label="Invited by" disableSort />
+        <DataTable.Col source="createdAt" label="Sent" disableSort>
+          <DateField source="createdAt" showTime />
+        </DataTable.Col>
+        <DataTable.Col label="Status" disableSort>
+          <Status />
+        </DataTable.Col>
+        <DataTable.Col label="" disableSort>
+          <RowActions resource="band-invitations" />
         </DataTable.Col>
       </DataTable>
     </List>

@@ -341,3 +341,50 @@ export const resendLeaderInvitation = (deps: InvitationDeps, id: string, actorId
   resendInvitation(deps, LEADER_INVITATIONS, id, actorId);
 export const revokeLeaderInvitation = (deps: InvitationDeps, id: string, actorId: string) =>
   revokeInvitation(deps, LEADER_INVITATIONS, id, actorId);
+
+/**
+ * The musicians' invitations still open in every band, for the admin console (#372): pending or
+ * expired, newest first, with their band's id and name.
+ */
+export async function listAllMusicianInvitations({ db, now = () => new Date() }: InvitationDeps) {
+  const rows = await db
+    .select({
+      id: invitations.id,
+      email: invitations.email,
+      language: invitations.language,
+      bandId: invitations.bandId,
+      expiresAt: invitations.expiresAt,
+      acceptedAt: invitations.acceptedAt,
+      revokedAt: invitations.revokedAt,
+      createdAt: invitations.createdAt,
+      invitedBy: users.name,
+    })
+    .from(invitations)
+    .innerJoin(users, eq(users.id, invitations.invitedById))
+    .where(and(eq(invitations.role, "musician"), open()))
+    .orderBy(desc(invitations.createdAt));
+  const names = new Map<string, string>();
+  for (const bandId of new Set(rows.map((row) => row.bandId))) {
+    if (bandId) names.set(bandId, (await bandOf(db, bandId))?.name ?? "");
+  }
+  const at = now();
+  return rows.map(({ acceptedAt, revokedAt, bandId, ...row }) => ({
+    ...row,
+    band: { id: bandId, name: bandId ? (names.get(bandId) ?? "") : "" },
+    status: invitationStatus({ acceptedAt, revokedAt, expiresAt: row.expiresAt }, at),
+  }));
+}
+
+/**
+ * The scope of a musician's invitation, from its id (the admin console acts on any band's,
+ * #372): its band, or null when there's no such open invitation.
+ */
+export async function musicianInvitationScope(db: Db, id: string): Promise<InvitationScope | null> {
+  const [row] = await db
+    .select({ bandId: invitations.bandId })
+    .from(invitations)
+    .where(and(eq(invitations.id, id), eq(invitations.role, "musician"), open()));
+  if (!row?.bandId) return null;
+  const band = await bandOf(db, row.bandId);
+  return band ? { role: "musician", band: { id: row.bandId, name: band.name } } : null;
+}

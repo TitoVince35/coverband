@@ -5,6 +5,8 @@ import { createMemoryPushSender, PUSH_SERVICE_HOSTS, vapidKeys } from "../../ada
 import { createApp } from "../../app";
 import {
   activity,
+  bandMembers,
+  bands,
   notifications,
   pushDeliveries,
   pushSubscriptions,
@@ -288,6 +290,82 @@ describe.skipIf(!databaseUrl)("notifications (#260)", () => {
     expect(row?.devicesReached).toBeGreaterThanOrEqual(2);
     expect(row?.devicesFailed).toBeGreaterThanOrEqual(1);
     await db.delete(pushSubscriptions).where(inArray(pushSubscriptions.endpoint, ours));
+  });
+
+  test("audiences (#373): only band leaders, or one band's members, see a note and get its push", async () => {
+    const [band] = await db
+      .insert(bands)
+      .values({ name: `Audience ${run}`, slug: `audience-${run}` })
+      .returning({ id: bands.id });
+    const bandId = band?.id ?? "";
+    // The user leads the band; the later user is in no band.
+    await db.insert(bandMembers).values({ bandId, userId: userIds[1] ?? "", role: "leader" });
+    const endpoint = (name: string) => `https://fcm.googleapis.com/fcm/send/aud-${name}-${run}`;
+    for (const [email, name] of [
+      [userEmail, "user"],
+      [laterEmail, "later"],
+    ] as const) {
+      const body = {
+        endpoint: endpoint(name),
+        keys: { p256dh: "BNcRdreALRFX", auth: "tBHItJI5svbpez7K" },
+        language: "en",
+      };
+      expect((await call("/push/subscription", email, { method: "PUT", body })).status).toBe(204);
+    }
+    const post = (body: Record<string, unknown>) =>
+      call("/admin/notifications", adminEmail, { method: "POST", body });
+    const sendTo = async (body: Record<string, unknown>) => {
+      const res = await post(body);
+      expect(res.status).toBe(201);
+      const { data } = (await res.json()) as { data: { id: string } };
+      noteIds.push(data.id);
+      return data.id;
+    };
+    // A band's note needs its band, and the band must exist.
+    expect((await post({ text: "Hi", audience: "band" })).status).toBe(400);
+    expect((await post({ text: "Hi", audience: "leaders", bandId })).status).toBe(400);
+    expect((await post({ text: "Hi", audience: "band", bandId: crypto.randomUUID() })).status).toBe(
+      404,
+    );
+
+    const pushedTo = (from: number) =>
+      memoryPush.sent
+        .slice(from)
+        .map((push) => push.target.endpoint)
+        .filter((e) => e.includes(`aud-`) && e.endsWith(run));
+    let from = memoryPush.sent.length;
+    const leaders = await sendTo({ text: "To band leaders", audience: "leaders" });
+    expect(pushedTo(from)).toEqual([endpoint("user")]);
+    from = memoryPush.sent.length;
+    const ours = await sendTo({ text: "To one band", audience: "band", bandId });
+    expect(pushedTo(from)).toEqual([endpoint("user")]);
+
+    const ids = async (email: string) => (await unread(email)).map((note) => note.id);
+    expect(await ids(userEmail)).toEqual(expect.arrayContaining([leaders, ours]));
+    expect(await ids(laterEmail)).not.toContain(leaders);
+    expect(await ids(laterEmail)).not.toContain(ours);
+    expect((await call(`/notifications/${ours}/read`, laterEmail, { method: "POST" })).status).toBe(
+      404,
+    );
+
+    const list = (await (await call("/admin/notifications?perPage=100", adminEmail)).json()) as {
+      data: { id: string; audience: string; band: { name: string } | null; recipients: number }[];
+    };
+    const row = list.data.find((note) => note.id === ours);
+    expect(row).toMatchObject({
+      audience: "band",
+      band: { name: `Audience ${run}` },
+      recipients: 1,
+    });
+    expect(list.data.find((note) => note.id === leaders)).toMatchObject({
+      audience: "leaders",
+      band: null,
+    });
+
+    await db
+      .delete(pushSubscriptions)
+      .where(inArray(pushSubscriptions.endpoint, [endpoint("user"), endpoint("later")]));
+    await db.delete(bands).where(eq(bands.id, bandId));
   });
 
   test("a push's body is the note's start, cut at a word", () => {

@@ -10,6 +10,10 @@ test("an admin logs in to the admin app and sees the numbers", async ({ page }) 
   for (const label of ["Bands", "Users", "Active users", "Documents storage"]) {
     await expect(page.getByText(label, { exact: true })).toBeVisible();
   }
+  // The trends and the coming gigs (#375).
+  await expect(page.getByText("The last 12 weeks")).toBeVisible();
+  await expect(page.getByRole("img", { name: /^People making changes, weekly:/ })).toBeVisible();
+  await expect(page.getByText("Gigs in the next 7 days")).toBeVisible();
   // The session stays on the admin host: the web app still asks to log in.
   await page.goto("/");
   await expect(page).toHaveURL(/\/login/);

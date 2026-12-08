@@ -91,14 +91,14 @@
 
 <main>
   <header>
-    <span class="eyebrow">v1.3 · Monday 2026/11/23 · brief 032 · app version 0.16.0</span>
+    <span class="eyebrow">v1.4 · Tuesday 2026/12/08 · brief 032 · app version 0.19.1</span>
     <h1>Coverband architecture</h1>
     <p class="lead">Where the code lives, how a merge reaches production, and what the one production container talks to. Checked against <code>infra/</code> (OpenTofu) and the deploy workflow.</p>
   </header>
 
   <figure>
     <div class="scroll">
-      <svg viewBox="0 0 1410 700" role="img" aria-label="Vince briefs Claude Code, which commits to the GitHub repository and manages the Projects board. GitHub Actions builds an image into Scaleway's Container Registry, migrates the Serverless SQL database and rolls out the Serverless Container, which serves the REST API, the PWA and the admin app. The container uses PostgreSQL, Object Storage, Transactional Email and Cockpit; band members' phones reach it over HTTPS and load map tiles from OpenStreetMap, it sends push notifications through the browsers' push services, searches LRCLIB, Deezer and YouTube, and turns venue addresses into coordinates with OpenStreetMap's Nominatim, at most one request a second.">
+      <svg viewBox="0 0 1410 700" role="img" aria-label="Vince briefs Claude Code, which commits to the GitHub repository, manages the Projects board and updates the coverband.fr homepage, served by GitHub Pages. GitHub Actions builds an image into Scaleway's Container Registry, migrates the Serverless SQL database and rolls out the Serverless Container, which serves the REST API, the PWA and the admin app. The container uses PostgreSQL, Object Storage, Transactional Email and Cockpit; band members' phones reach it over HTTPS and load map tiles from OpenStreetMap, it sends push notifications through the browsers' push services, searches LRCLIB, Deezer and YouTube, and turns venue addresses into coordinates with OpenStreetMap's Nominatim, at most one request a second.">
         <defs>
           <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M0,0 L10,5 L0,10 z" class="mk"/>
@@ -120,7 +120,7 @@
         <text x="125" y="332" class="sub">UX/UI consultant</text>
 
         <!-- GitHub -->
-        <rect x="290" y="60" width="240" height="420" rx="12" class="group g-github"/>
+        <rect x="290" y="60" width="240" height="530" rx="12" class="group g-github"/>
         <text x="305" y="84" class="glabel t-github">GitHub</text>
         <rect x="320" y="100" width="180" height="60" rx="8" class="box"/>
         <text x="410" y="126" class="name">Git repository</text>
@@ -132,6 +132,10 @@
         <rect x="320" y="400" width="180" height="60" rx="8" class="box"/>
         <text x="410" y="426" class="name">Projects</text>
         <text x="410" y="445" class="sub">Kanban board, issues</text>
+        <rect x="320" y="500" width="180" height="70" rx="8" class="box"/>
+        <text x="410" y="524" class="name">Homepage</text>
+        <text x="410" y="543" class="sub">coverband.fr and www</text>
+        <text x="410" y="560" class="sub">on GitHub Pages</text>
 
         <!-- Scaleway -->
         <rect x="565" y="40" width="580" height="450" rx="12" class="group g-scaleway"/>
@@ -204,6 +208,8 @@
         <text x="276" y="218" class="elabel">commits, PRs</text>
         <polyline points="230,350 270,350 270,430 318,430" class="edge" marker-end="url(#arrow)"/>
         <text x="276" y="394" class="elabel">issues, board</text>
+        <polyline points="125,380 125,535 318,535" class="edge" marker-end="url(#arrow)"/>
+        <text x="133" y="527" class="elabel">homepage</text>
 
         <!-- The path to production (highlighted) -->
         <line x1="410" y1="160" x2="410" y2="278" class="edge hot" marker-end="url(#arrow-hot)"/>
@@ -250,7 +256,7 @@
         <text x="1142" y="539" class="elabel" text-anchor="end">coordinates, ≤ 1/s</text>
       </svg>
     </div>
-    <figcaption><span class="key" aria-hidden="true"></span>The highlighted path is the one every release takes: a merge to <code>main</code> starts Actions, which builds the image, migrates the database while the previous release still serves, then rolls out the container. Everything users see comes from that one container; on a phone the diagram scrolls sideways.</figcaption>
+    <figcaption><span class="key" aria-hidden="true"></span>The highlighted path is the one every release takes: a merge to <code>main</code> starts Actions, which builds the image, migrates the database while the previous release still serves, then rolls out the container. Everything users see comes from that one container, except the homepage at <code>coverband.fr</code>, on GitHub Pages; on a phone the diagram scrolls sideways.</figcaption>
   </figure>
 
   <section aria-labelledby="pieces">
@@ -269,6 +275,7 @@
           <li><b>Git repository:</b> <code>dev</code> for features, <code>main</code> for production, changed only by a release pull request.</li>
           <li><b>Actions:</b> CI on every pull request (audit, lint, typecheck, tests, build, end-to-end, production image); the deploy workflow on every push to <code>main</code>.</li>
           <li><b>Projects:</b> the Kanban board (Backlog, Todo, In progress, In review, Done), Epics with their sub-issues.</li>
+          <li><b>Homepage (GitHub Pages):</b> the page at <code>coverband.fr</code> (and <code>www</code>), from the <code>coverband-home</code> repository: a short presentation linking to the app; any other path is sent on to the app. Kept off the container so bots on the bare domain no longer wake it (#367).</li>
         </ul>
       </article>
       <article class="piece scaleway">
@@ -278,7 +285,7 @@
           <li><b>Serverless SQL Database:</b> PostgreSQL, through Scaleway's connection pooler.</li>
           <li><b>Object Storage:</b> documents, band logos, avatars, setlist exports and gig posters, served only through the API.</li>
           <li><b>Transactional Email:</b> invitations and password resets, over SMTP.</li>
-          <li><b>Domains &amp; DNS:</b> <code>coverband.fr</code>, its app and admin hostnames, and the email records.</li>
+          <li><b>Domains &amp; DNS:</b> <code>coverband.fr</code>: the app and admin hostnames on the container, the bare domain and <code>www</code> on GitHub Pages, and the email records.</li>
           <li><b>Cockpit:</b> the container's logs. <b>Cron trigger:</b> the nightly activity purge. <b>Container Registry:</b> the images Actions builds.</li>
           <li>All of it is code in <code>infra/</code> (OpenTofu), with a monthly budget alert.</li>
         </ul>

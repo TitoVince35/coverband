@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useDataProvider } from "ra-core";
 import { StorageRing } from "@/components/storage-ring";
+import { Trends } from "@/components/trends";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AdminDataProvider, AdminStats } from "@/lib/data-provider";
@@ -40,7 +41,7 @@ function Tile({
   );
 }
 
-/** The admin console's homepage (#246): a few numbers to monitor. */
+/** The admin console's homepage (#246): a few numbers to monitor, then the trends and coming gigs (#375). */
 export function Dashboard() {
   const dataProvider = useDataProvider<AdminDataProvider>();
   const { data, error } = useQuery({ queryKey: ["stats"], queryFn: () => dataProvider.stats() });
@@ -74,6 +75,7 @@ export function Dashboard() {
           </Tile>
         </div>
       )}
+      <Trends />
     </section>
   );
 }

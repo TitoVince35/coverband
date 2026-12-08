@@ -6,11 +6,11 @@ import {
   gigDay,
   type WebLink,
 } from "@coverband/shared";
-import { and, asc, desc, eq, gte, isNotNull, lt, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, isNotNull, lt, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { recordActivity } from "../../core/activity/record";
 import type { Db, Tx } from "../../core/db/client";
-import { gigs, users, venues } from "../../core/db/schema";
+import { contacts, gigs, users, venues } from "../../core/db/schema";
 import { AppError } from "../../core/errors";
 import type { AppDeps } from "../../deps";
 import {
@@ -615,4 +615,56 @@ export async function deleteGig(
   if (!keys) return false;
   await deletePosterFiles(deps, keys);
   return true;
+}
+
+/**
+ * A band's gigs, venues and contacts for the admin console (#371): gigs from `first` on
+ * (`firstCurrentGigDate`) are upcoming, earlier ones past; the next one with its venue's name.
+ */
+export async function bandGigTotals(db: Db, bandId: string, first: string) {
+  const [[gigCounts], [next], [venueCount], [contactCount]] = await Promise.all([
+    db
+      .select({
+        upcoming: sql<number>`count(*) filter (where ${gigs.date} >= ${first})`.mapWith(Number),
+        past: sql<number>`count(*) filter (where ${gigs.date} < ${first})`.mapWith(Number),
+      })
+      .from(gigs)
+      .where(eq(gigs.bandId, bandId)),
+    db
+      .select({ date: gigs.date, title: gigs.title, venue: venues.name, status: gigs.status })
+      .from(gigs)
+      .leftJoin(venues, eq(venues.id, gigs.venueId))
+      .where(and(eq(gigs.bandId, bandId), gte(gigs.date, first)))
+      .orderBy(asc(gigs.date), asc(gigs.showTime), asc(gigs.createdAt), asc(gigs.id))
+      .limit(1),
+    db.select({ count: count() }).from(venues).where(eq(venues.bandId, bandId)),
+    db.select({ count: count() }).from(contacts).where(eq(contacts.bandId, bandId)),
+  ]);
+  return {
+    gigs: { upcoming: gigCounts?.upcoming ?? 0, past: gigCounts?.past ?? 0, next: next ?? null },
+    venues: venueCount?.count ?? 0,
+    contacts: contactCount?.count ?? 0,
+  };
+}
+
+/**
+ * Every band's gigs from `from` to `to` (`YYYY-MM-DD`, both included), for the admin console's
+ * homepage (#375): date, time, title, venue and status, with the band's id, in date order.
+ */
+export async function gigsAcrossBands(db: Db, from: string, to: string) {
+  return db
+    .select({
+      id: gigs.id,
+      bandId: gigs.bandId,
+      date: gigs.date,
+      showTime: gigs.showTime,
+      title: gigs.title,
+      venue: venues.name,
+      city: venues.city,
+      status: gigs.status,
+    })
+    .from(gigs)
+    .leftJoin(venues, eq(venues.id, gigs.venueId))
+    .where(and(gte(gigs.date, from), sql`${gigs.date} <= ${to}`))
+    .orderBy(asc(gigs.date), asc(gigs.showTime), asc(gigs.createdAt), asc(gigs.id));
 }

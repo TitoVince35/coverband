@@ -54,3 +54,4 @@ The page's source is in `doc/diagrams/`; the `infra-diagrams` skill regenerates 
 - **v1.1**, Monday 2026/11/23: Nominatim (geocoding) and OpenStreetMap's tiles for the venue maps (#333).
 - **v1.2**, Monday 2026/11/23: app version 0.16.0 (gigs, brief 034): gig posters in Object Storage, gigs kept offline on the phones.
 - **v1.3**, Monday 2026/11/23: OpenStreetMap's Nominatim and tiles side by side, under an "OpenStreetMap" label.
+- **v1.4**, Tuesday 2026/12/08: the homepage at coverband.fr and www, on GitHub Pages from the coverband-home repository, off the container (#367); app version 0.19.1.

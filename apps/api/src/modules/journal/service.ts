@@ -1,7 +1,8 @@
 import type { ActivityAction, ActivityTarget } from "@coverband/shared";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, count, desc, eq, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../../core/db/client";
 import { activity, users } from "../../core/db/schema";
+import { bandOf } from "../bands/service";
 
 /** How many entries the band journal shows. */
 export const JOURNAL_SIZE = 10;
@@ -101,6 +102,90 @@ export async function bandJournal(
     target: pageTarget(targetType, targetId),
     ...details.get(entry.id),
   }));
+}
+
+/** The admin console's kinds of events (#374), by the start of their action's code. */
+export const ACTIVITY_KINDS = {
+  songs: ["song."],
+  setlists: ["setlist."],
+  gigs: ["gig.", "venue.", "band_contact."],
+  members: ["member.", "invitation.", "band."],
+  account: ["user.", "contact.", "notification."],
+} as const;
+
+export type ActivityKind = keyof typeof ACTIVITY_KINDS;
+
+/** A page of the admin console's activity feed (#374), filtered by band, by user and by kind. */
+export type ActivityFeedQuery = {
+  page: number;
+  perPage: number;
+  bandId?: string | undefined;
+  actorId?: string | undefined;
+  kind?: ActivityKind | undefined;
+};
+
+/**
+ * Every band's activity and the account events, newest first, for the admin console (#374):
+ * the band journal's entries plus their band (null outside one) and who did it (their id, for
+ * filtering by them). Left out: notes being read (the notes' "Read by" counts them) and a band
+ * leader joining the band they create.
+ */
+export async function activityFeed(
+  db: Db,
+  sources: readonly JournalSource[],
+  query: ActivityFeedQuery,
+) {
+  const conditions: (SQL | undefined)[] = [
+    sql`${activity.action} <> 'notification.read'`,
+    sql`not (${activity.action} = 'member.joined' and coalesce(${activity.data}->>'role', '') = 'leader')`,
+  ];
+  if (query.bandId) conditions.push(eq(activity.bandId, query.bandId));
+  if (query.actorId) conditions.push(eq(activity.actorId, query.actorId));
+  if (query.kind) {
+    const prefixes = ACTIVITY_KINDS[query.kind].map(
+      (prefix) => sql`${activity.action} like ${`${prefix}%`}`,
+    );
+    conditions.push(sql`(${sql.join(prefixes, sql` or `)})`);
+  }
+  const where = and(...conditions);
+  const [rows, [total]] = await Promise.all([
+    db
+      .select({
+        id: activity.id,
+        action: activity.action,
+        createdAt: activity.createdAt,
+        actorId: activity.actorId,
+        actorName: users.name,
+        bandId: activity.bandId,
+        targetType: activity.targetType,
+        targetId: activity.targetId,
+        data: activity.data,
+      })
+      .from(activity)
+      .leftJoin(users, eq(users.id, activity.actorId))
+      .where(where)
+      .orderBy(desc(activity.createdAt), desc(activity.id))
+      .limit(query.perPage)
+      .offset((query.page - 1) * query.perPage),
+    db.select({ count: count() }).from(activity).where(where),
+  ]);
+  const details = new Map<string, JournalDetails>();
+  for (const source of sources) {
+    const events = rows.filter((row) => row.targetType === source.target);
+    if (events.length === 0) continue;
+    for (const [id, found] of await source.details(db, events)) details.set(id, found);
+  }
+  const names = new Map<string, string>();
+  for (const bandId of new Set(rows.map((row) => row.bandId))) {
+    if (bandId) names.set(bandId, (await bandOf(db, bandId))?.name ?? "");
+  }
+  const data = rows.map(({ targetType, targetId, data: _, bandId, ...entry }) => ({
+    ...entry,
+    band: bandId ? { id: bandId, name: names.get(bandId) ?? "" } : null,
+    target: pageTarget(targetType, targetId),
+    ...details.get(entry.id),
+  }));
+  return { data, total: total?.count ?? 0 };
 }
 
 /** A target the web app has a page for (#285): the journal links to it. */

@@ -6,13 +6,16 @@ import { requireAdmin, type SessionEnv } from "../../core/http/session";
 import { validationHook } from "../../core/http/validation";
 import type { AppDeps } from "../../deps";
 import { ADMIN_BAND_SORTS, adminBandPage, setBandDisabled } from "../bands/service";
-import type { JournalSource } from "../journal/service";
+import { ACTIVITY_KINDS, activityFeed, type JournalSource } from "../journal/service";
 import {
+  ACTIVE_DAYS,
   ADMIN_USER_SORTS,
   adminBandDetails,
   adminStats,
+  adminTrends,
   adminUserDetails,
   adminUserPage,
+  comingGigs,
   deleteBand,
   deleteUser,
   sendPasswordReset,
@@ -34,15 +37,32 @@ const listQuery = <Sort extends string>(sorts: readonly [Sort, ...Sort[]], defau
       .transform((q) => q || undefined),
   });
 
-const bandListQuery = listQuery(ADMIN_BAND_SORTS, "name");
 /** A filter that's on with `true`, off otherwise. */
 const flag = z
   .enum(["true", "false"])
   .optional()
   .transform((value) => value === "true");
+const bandListQuery = listQuery(ADMIN_BAND_SORTS, "name").extend({ quiet: flag });
 const userListQuery = listQuery(ADMIN_USER_SORTS, "name").extend({
   admins: flag,
   bandless: flag,
+  inactive: flag,
+});
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** The activity feed (#374): a page, and filters by band, by user and by kind. */
+const activityQuery = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  perPage: z.coerce.number().int().min(1).max(100).default(50),
+  bandId: z.uuid().optional(),
+  actorId: z.uuid().optional(),
+  kind: z
+    .enum(
+      Object.keys(ACTIVITY_KINDS) as [
+        keyof typeof ACTIVITY_KINDS,
+        ...(keyof typeof ACTIVITY_KINDS)[],
+      ],
+    )
+    .optional(),
 });
 const idParam = z.object({ id: z.uuid() });
 const statusParam = idParam.extend({ status: z.enum(["disable", "enable"]) });
@@ -59,9 +79,21 @@ export function adminRoutes(deps: AppDeps, journalSources: readonly JournalSourc
     new Hono<SessionEnv>()
       .use(requireAdmin)
       .get("/stats", async (c) => c.json(await adminStats(db, new Date())))
-      .get("/users", zValidator("query", userListQuery, validationHook), async (c) =>
-        c.json(await adminUserPage(db, c.req.valid("query"))),
+      // The homepage's trends and coming gigs (#375).
+      .get("/trends", async (c) => {
+        const now = new Date();
+        const [weeks, gigs] = await Promise.all([adminTrends(db, now), comingGigs(db, now)]);
+        return c.json({ weeks, gigs });
+      })
+      .get("/activity", zValidator("query", activityQuery, validationHook), async (c) =>
+        c.json(await activityFeed(db, journalSources, c.req.valid("query"))),
       )
+      .get("/users", zValidator("query", userListQuery, validationHook), async (c) => {
+        // "Inactive" users (#372): no activity in the last ACTIVE_DAYS days.
+        const { inactive, ...query } = c.req.valid("query");
+        const inactiveSince = inactive ? new Date(Date.now() - ACTIVE_DAYS * DAY_MS) : undefined;
+        return c.json(await adminUserPage(db, { ...query, inactiveSince }));
+      })
       .get("/users/:id", zValidator("param", idParam, validationHook), async (c) => {
         const user = await adminUserDetails(
           deps,
@@ -95,9 +127,14 @@ export function adminRoutes(deps: AppDeps, journalSources: readonly JournalSourc
         await deleteUser({ ...deps, log: c.var.log }, id, c.var.user.id);
         return c.json({ data: { id } });
       })
-      .get("/bands", zValidator("query", bandListQuery, validationHook), async (c) =>
-        c.json(await adminBandPage(db, c.req.valid("query"))),
-      )
+      .get("/bands", zValidator("query", bandListQuery, validationHook), async (c) => {
+        // "Quiet" bands (#371): no activity in the last ACTIVE_DAYS days.
+        const { quiet, ...query } = c.req.valid("query");
+        const quietSince = quiet
+          ? new Date(Date.now() - ACTIVE_DAYS * 24 * 60 * 60 * 1000)
+          : undefined;
+        return c.json(await adminBandPage(db, { ...query, quietSince }));
+      })
       .get("/bands/:id", zValidator("param", idParam, validationHook), async (c) => {
         const band = await adminBandDetails(db, c.req.valid("param").id, journalSources);
         if (!band) return apiError(c, 404, "Band not found");

@@ -29,7 +29,7 @@ test("an admin writes it, previews it and sends it to all", async ({ page }) => 
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText("The Coverband team")).toBeVisible();
   await expect(dialog.getByRole("link", { name: "https://example.com/news" })).toBeVisible();
-  await dialog.getByRole("button", { name: "Send to all" }).click();
+  await dialog.getByRole("button", { name: "Send", exact: true }).click();
   await expect(page.getByText("Note sent to every user")).toBeVisible();
   await expect(page.getByRole("row").filter({ hasText: `E2E release ${run}` })).toContainText(
     "0 of",
