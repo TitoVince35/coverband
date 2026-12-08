@@ -689,6 +689,44 @@ describe.skipIf(!databaseUrl)("admin API", () => {
       expect(mailer.sent.at(-1)?.text).toContain("/api/auth/reset-password/");
     });
 
+    test("an admin changes a member's role, never leaving a band without a band leader (#385)", async () => {
+      const setRole = (userId: string, role: string, cookie = adminCookie) =>
+        call(`/bands/${bandId}/members/${userId}`, { method: "PATCH", body: { role }, cookie });
+      const lea = ids.lea ?? "";
+      const max = ids.max ?? "";
+      expect((await setRole(max, "musician", await login(email("lea")))).status).toBe(403);
+
+      const changed = await setRole(max, "musician");
+      expect(changed.status).toBe(200);
+      const { data } = (await changed.json()) as {
+        data: {
+          lineup: { userId: string; role: string }[];
+          journal: { action: string; member?: string; role?: string }[];
+        };
+      };
+      expect(data.lineup.find((member) => member.userId === max)?.role).toBe("musician");
+      expect(data.journal[0]).toMatchObject({
+        action: "member.role_changed",
+        actorName: "Ada Admin",
+        member: `max ${run2}`,
+        role: "musician",
+      });
+      expect((await activityOf(db, max)).at(-1)).toMatchObject({
+        action: "member.role_changed",
+        bandId,
+        actorId: adminId,
+        data: { role: "musician" },
+      });
+
+      const refused = await setRole(lea, "musician");
+      expect(refused.status).toBe(409);
+      expect(await refused.json()).toMatchObject({ error: { code: "last_band_leader" } });
+      expect((await setRole(ids.solo ?? "", "leader")).status).toBe(404);
+      expect((await setRole(max, "captain")).status).toBe(400);
+      // Back as it was: Lea and Max lead together.
+      expect((await setRole(max, "leader")).status).toBe(200);
+    });
+
     test("deleting: refused for the only band leader of a band, then done", async () => {
       // Lea leads with Max: either may go, but not both.
       expect((await call(`/users/${ids.max}`, { method: "DELETE" })).status).toBe(200);

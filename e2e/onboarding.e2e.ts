@@ -131,7 +131,7 @@ test("an admin finds the band in the admin app and opens its page (#247)", async
   await openAdminRow(page, band);
 
   await expect(page.getByRole("heading", { name: band })).toBeVisible();
-  await expect(page.getByText("band leader")).toBeVisible();
+  await expect(page.getByText("band leader", { exact: true })).toBeVisible();
   await expect(page.getByText("Maxou", { exact: true })).toBeVisible();
   await expect(page.getByText("Maxou joined the band")).toBeVisible();
   await expect(page.getByText("Bass guitar")).toBeVisible();

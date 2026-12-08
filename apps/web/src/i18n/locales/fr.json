@@ -1019,6 +1019,7 @@
     "memberJoined": "{{name}} a rejoint le groupe",
     "memberPromoted": "{{name}} a nommé {{member}} band leader",
     "memberSteppedDown": "{{name}} a quitté le rôle de band leader",
+    "memberMadeMusician": "{{name}} a repassé {{member}} en zicos",
     "aMember": "un membre",
     "genreChanged": "{{name}} a changé le genre : {{genre}}",
     "genreRemoved": "{{name}} a retiré le genre",

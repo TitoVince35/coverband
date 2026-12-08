@@ -89,6 +89,12 @@ export const dataProvider = {
   /** Suspends a band, or makes it active again (#248). */
   setBandStatus: (id: string, status: "disable" | "enable") =>
     apiFetch(`/api/admin/bands/${encodeURIComponent(id)}/${status}`, { method: "POST" }),
+  /** Makes a band's member band leader, or musician (#385): the band's page in return. */
+  setMemberRole: (bandId: string, userId: string, role: "leader" | "musician") =>
+    apiFetch(
+      `/api/admin/bands/${encodeURIComponent(bandId)}/members/${encodeURIComponent(userId)}`,
+      { method: "PATCH", body: JSON.stringify({ role }) },
+    ),
   /** Blocks a user, or unblocks them (#249). */
   setUserBanned: (id: string, status: "ban" | "unban") =>
     apiFetch(`/api/admin/users/${encodeURIComponent(id)}/${status}`, { method: "POST" }),
