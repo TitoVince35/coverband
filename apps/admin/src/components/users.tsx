@@ -30,6 +30,9 @@ type UserRow = {
   instruments: Instrument[];
   /** Devices with push notifications on. */
   pushDevices: number;
+  /** Their latest change (#372), and how many in the last 30 days. */
+  lastActivityAt: string | null;
+  recentChanges: number;
 };
 
 type PushDevice = { id: string; service: string; language: string; createdAt: string };
@@ -85,6 +88,14 @@ function RowPush() {
   );
 }
 
+/** When the user last changed something (#372), or "Never". */
+function RowLastActivity() {
+  const user = useRecordContext<UserRow>();
+  if (!user) return null;
+  if (!user.lastActivityAt) return <span className="text-muted-foreground">Never</span>;
+  return <>{DATE.format(new Date(user.lastActivityAt))}</>;
+}
+
 /** "Admin" and "Blocked" badges. */
 function RowFlags() {
   const user = useRecordContext<UserRow>();
@@ -97,7 +108,10 @@ function RowFlags() {
   );
 }
 
-/** Every user, whatever their band (#249): searched by email or name, filtered, by email. */
+/**
+ * Every user, whatever their band (#249): searched by email or name, filtered (admins, no band,
+ * inactive for 30 days, #372), sorted by email, name, creation or last activity.
+ */
 export function UserList() {
   return (
     <List
@@ -117,6 +131,11 @@ export function UserList() {
             value={{ bandless: "true" }}
             className="w-auto border-border"
           />
+          <ToggleFilterButton
+            label="Inactive for 30 days"
+            value={{ inactive: "true" }}
+            className="w-auto border-border"
+          />
         </div>
       }
     >
@@ -133,6 +152,10 @@ export function UserList() {
         <DataTable.Col label="Push" disableSort>
           <RowPush />
         </DataTable.Col>
+        <DataTable.Col source="lastActivity" label="Last activity">
+          <RowLastActivity />
+        </DataTable.Col>
+        <DataTable.NumberCol source="recentChanges" label="Changes, 30 days" disableSort />
         <DataTable.Col label="" disableSort>
           <RowFlags />
         </DataTable.Col>
@@ -268,6 +291,12 @@ function UserPage() {
             <dd>{user.nickname ?? "—"}</dd>
             <dt className="text-muted-foreground">Last session</dt>
             <dd>{user.lastSessionAt ? DATE_TIME.format(new Date(user.lastSessionAt)) : "Never"}</dd>
+            <dt className="text-muted-foreground">Last change</dt>
+            <dd>
+              {user.lastActivityAt ? DATE_TIME.format(new Date(user.lastActivityAt)) : "Never"}
+            </dd>
+            <dt className="text-muted-foreground">Changes, 30 days</dt>
+            <dd className="tabular-nums">{user.recentChanges}</dd>
           </dl>
         </Section>
         <Section title="Bands">

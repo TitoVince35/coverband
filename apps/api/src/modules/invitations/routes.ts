@@ -12,7 +12,9 @@ import {
   type InvitationScope,
   invite,
   LEADER_INVITATIONS,
+  listAllMusicianInvitations,
   listInvitations,
+  musicianInvitationScope,
   resendInvitation,
   revokeInvitation,
 } from "./service";
@@ -54,6 +56,37 @@ export function leaderInvitationRoutes(deps: AppDeps) {
       .delete("/:id", zValidator("param", idParam, validationHook), async (c) => {
         const { id } = c.req.valid("param");
         const revoked = await revokeInvitation(deps, LEADER_INVITATIONS, id, c.var.user.id);
+        return revoked ? c.json({ data: { id } }) : apiError(c, 404, "Invitation not found");
+      })
+  );
+}
+
+/**
+ * Every band's musician invitations (/api/admin/band-invitations, #372), for application admins:
+ * the open ones, sent again or revoked as their band leader would.
+ */
+export function adminBandInvitationRoutes(deps: AppDeps) {
+  const limit = rateLimitUser(deps.db, INVITATION_EMAILS);
+  return (
+    new Hono<SessionEnv>()
+      .use(requireAdmin)
+      // In react-admin's shape: a list is `{ data, total }`, a record `{ data }`.
+      .get("/", async (c) => {
+        const data = await listAllMusicianInvitations(deps);
+        return c.json({ data, total: data.length });
+      })
+      .post("/:id/resend", limit, zValidator("param", idParam, validationHook), async (c) => {
+        const { id } = c.req.valid("param");
+        const scope = await musicianInvitationScope(deps.db, id);
+        const invitation = scope && (await resendInvitation(deps, scope, id, c.var.user.id));
+        return invitation
+          ? c.json({ data: { id: invitation.id } })
+          : apiError(c, 404, "Invitation not found");
+      })
+      .delete("/:id", zValidator("param", idParam, validationHook), async (c) => {
+        const { id } = c.req.valid("param");
+        const scope = await musicianInvitationScope(deps.db, id);
+        const revoked = scope && (await revokeInvitation(deps, scope, id, c.var.user.id));
         return revoked ? c.json({ data: { id } }) : apiError(c, 404, "Invitation not found");
       })
   );

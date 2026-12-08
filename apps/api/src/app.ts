@@ -27,7 +27,11 @@ import { gigRoutes, POSTER_UPLOAD_MAX_SIZE } from "./modules/gigs/routes";
 import { gigSetlistIds } from "./modules/gigs/service";
 import { venueRoutes } from "./modules/gigs/venues-routes";
 import { instrumentRoutes } from "./modules/instruments/routes";
-import { bandInvitationRoutes, leaderInvitationRoutes } from "./modules/invitations/routes";
+import {
+  adminBandInvitationRoutes,
+  bandInvitationRoutes,
+  leaderInvitationRoutes,
+} from "./modules/invitations/routes";
 import { journalRoutes, songHistoryRoutes } from "./modules/journal/routes";
 import { memberRoutes } from "./modules/members/routes";
 import {
@@ -70,6 +74,7 @@ function createApi(deps: AppDeps) {
       .route("/access", accessRoutes(deps.db, deps.access))
       .route("/admin", adminRoutes(deps, JOURNAL_SOURCES))
       .route("/admin/invitations", leaderInvitationRoutes(deps))
+      .route("/admin/band-invitations", adminBandInvitationRoutes(deps))
       .route("/admin/notifications", adminNotificationRoutes(deps))
       // Invitation links, public: the token is the proof (onboarding).
       .route("/invitations", onboardingRoutes(deps))
