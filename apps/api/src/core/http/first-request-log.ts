@@ -2,9 +2,9 @@ import { createMiddleware } from "hono/factory";
 import type { Logger } from "../log";
 
 /** Longest host, path segment and user agent kept in the log: a client chooses them. */
-const MAX_LENGTH = { host: 100, segment: 40, userAgent: 200 } as const;
+export const MAX_LENGTH = { host: 100, segment: 40, userAgent: 200 } as const;
 
-function cut(value: string, max: number) {
+export function cut(value: string, max: number) {
   return value.length > max ? `${value.slice(0, max)}…` : value;
 }
 
