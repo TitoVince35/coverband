@@ -67,18 +67,28 @@ export function leaderInvitationEmail(
   return build(to, language, content[language]);
 }
 
-/** A band leader invites a musician to join their band (#7). */
+/**
+ * Someone is invited to join a band: as a musician by its band leader (#7), or by an admin, as a
+ * musician or a band leader (#386, `asLeader`).
+ */
 export function musicianInvitationEmail(
   to: string,
   language: Language,
-  { inviterName, bandName, url }: { inviterName: string; bandName: string; url: string },
+  {
+    inviterName,
+    bandName,
+    url,
+    asLeader = false,
+  }: { inviterName: string; bandName: string; url: string; asLeader?: boolean },
 ): Mail {
+  const en = asLeader ? " as band leader" : "";
+  const fr = asLeader ? " en tant que band leader" : "";
   const content: Record<Language, EmailContent> = {
     en: {
       subject: `Join ${bandName} on ${APP_NAME}`,
-      heading: `${inviterName} invites you to join ${bandName}`,
+      heading: `${inviterName} invites you to join ${bandName}${en}`,
       paragraphs: [
-        `${inviterName} invites you to join ${bandName} on ${APP_NAME}, the app where your band shares its repertoire, setlists and gigs.`,
+        `${inviterName} invites you to join ${bandName}${en} on ${APP_NAME}, the app where your band shares its repertoire, setlists and gigs.`,
         "This invitation is valid for 48 hours.",
       ],
       action: { label: "Join the band", url },
@@ -86,9 +96,9 @@ export function musicianInvitationEmail(
     },
     fr: {
       subject: `Rejoignez ${bandName} sur ${APP_NAME}`,
-      heading: `${inviterName} vous invite à rejoindre ${bandName}`,
+      heading: `${inviterName} vous invite à rejoindre ${bandName}${fr}`,
       paragraphs: [
-        `${inviterName} vous invite à rejoindre ${bandName} sur ${APP_NAME}, l'application où votre groupe partage son répertoire, ses setlists et ses concerts.`,
+        `${inviterName} vous invite à rejoindre ${bandName}${fr} sur ${APP_NAME}, l'application où votre groupe partage son répertoire, ses setlists et ses concerts.`,
         "Cette invitation est valable 48 heures.",
       ],
       action: { label: "Rejoindre le groupe", url },

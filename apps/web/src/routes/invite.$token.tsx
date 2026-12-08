@@ -58,8 +58,9 @@ function InvitePage() {
   const { email, role, inviterName, bandName, hasAccount } = invitation.data;
   const current = session.data?.user.email;
   const loginPath = `/invite/${token}`;
-  // A band leader creates a band; a musician joins the band that invited them.
-  const joining = role === "musician" && bandName !== null;
+  // An invitation with a band joins it (a musician, or a band leader invited by an admin, #386);
+  // without one, a band leader creates their band.
+  const joining = bandName !== null;
   const title = joining ? t("invite.join.title", { band: bandName }) : t("invite.title");
   if (current && current !== email) {
     return (
@@ -103,6 +104,7 @@ function InvitePage() {
       email={email}
       inviterName={inviterName}
       joining={joining ? bandName : null}
+      asLeader={role === "leader"}
       newAccount={!hasAccount}
     />
   );

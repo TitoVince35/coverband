@@ -86,11 +86,12 @@ const SENTENCES: Partial<Record<ActivityAction, string>> = {
 
 /**
  * The sentence of a journal entry. In the activity feed (#374), an invitation outside any band
- * (`outsideBand`) is a band leader's.
+ * (`outsideBand`) is a band leader's; in a band, its `role` says (#386).
  */
 export function journalSentence(entry: JournalEntry, { outsideBand = false } = {}) {
   const name = entry.actorName ?? "Someone";
-  if (outsideBand && entry.action.startsWith("invitation.")) {
+  // A new band's leader (outside any band), or a band leader invited into a band (#386).
+  if ((outsideBand || entry.role === "leader") && entry.action.startsWith("invitation.")) {
     return {
       "invitation.sent": `${name} invited a band leader`,
       "invitation.resent": `${name} sent a band leader invitation again`,

@@ -846,6 +846,7 @@
     "join": {
       "title": "Rejoindre {{band}}",
       "intro": "{{inviter}} vous invite à rejoindre {{band}} sur {{appName}}.",
+      "introLeader": "{{inviter}} vous invite à rejoindre {{band}} en tant que band leader sur {{appName}}.",
       "hasAccount": "Vous avez déjà un compte {{appName}} avec {{email}}. Connectez-vous pour rejoindre {{band}}.",
       "submit": "Rejoindre le groupe",
       "submitting": "Envoi…"
@@ -1028,6 +1029,9 @@
     "invitationSent": "{{name}} a invité un zicos",
     "invitationResent": "{{name}} a renvoyé une invitation",
     "invitationRevoked": "{{name}} a annulé une invitation",
+    "invitationSentLeader": "{{name}} a invité un band leader",
+    "invitationResentLeader": "{{name}} a renvoyé une invitation de band leader",
+    "invitationRevokedLeader": "{{name}} a annulé une invitation de band leader",
     "instrumentsChanged": "{{name}} a mis à jour ses instruments",
     "songAdded": "{{name}} a ajouté {{song}}",
     "songUpdated": "{{name}} a modifié {{song}}",

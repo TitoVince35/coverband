@@ -57,6 +57,12 @@ export const invitationBody = z.object({
   language: z.enum(Object.keys(LANGUAGES) as [Language, ...Language[]]),
 });
 
+/** An admin invites someone into a band, as a musician or a band leader (#386). */
+export const bandInvitationBody = invitationBody.extend({
+  bandId: z.uuid(),
+  role: z.enum(BAND_ROLES),
+});
+
 /** Accepting an invitation, the wizard's last step. */
 export const acceptInvitationBody = z.object({
   /** Optional main instrument. */

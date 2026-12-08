@@ -846,6 +846,7 @@
     "join": {
       "title": "Join {{band}}",
       "intro": "{{inviter}} invites you to join {{band}} on {{appName}}.",
+      "introLeader": "{{inviter}} invites you to join {{band}} as band leader on {{appName}}.",
       "hasAccount": "You already have a {{appName}} account with {{email}}. Log in to join {{band}}.",
       "submit": "Join the band",
       "submitting": "Joining…"
@@ -1028,6 +1029,9 @@
     "invitationSent": "{{name}} invited a musician",
     "invitationResent": "{{name}} sent an invitation again",
     "invitationRevoked": "{{name}} cancelled an invitation",
+    "invitationSentLeader": "{{name}} invited a band leader",
+    "invitationResentLeader": "{{name}} sent a band leader invitation again",
+    "invitationRevokedLeader": "{{name}} cancelled a band leader invitation",
     "instrumentsChanged": "{{name}} updated their instruments",
     "songAdded": "{{name}} added {{song}}",
     "songUpdated": "{{name}} updated {{song}}",
