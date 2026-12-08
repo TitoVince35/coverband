@@ -7,7 +7,9 @@ import { getCookie, setCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
 import type { Db } from "../db/client";
 import { apiError } from "../errors";
+import { cut, MAX_LENGTH } from "./first-request-log";
 import { hit, type RateLimitRule } from "./rate-limit";
+import type { LogEnv } from "./request-log";
 import { validationHook } from "./validation";
 
 /** The beta access code (#148): a shared code, typed once per device, keeps the beta private. */
@@ -78,15 +80,31 @@ function isValidEmailLink(c: Context) {
 }
 
 /**
+ * Where a refused request went, for the log: `/api` and the next two segments at most, each cut
+ * short (a client chooses them; the open routes, which carry tokens, are never refused).
+ */
+export function refusedPath(path: string) {
+  const segments = path.split("/").filter(Boolean).slice(0, 3);
+  return `/${segments.map((segment) => cut(segment, MAX_LENGTH.segment)).join("/")}`;
+}
+
+/**
  * Refuses API requests without the code (403 access_required), before any session lookup, so a
- * refused request doesn't wake the database. Following a valid email link grants access: invited
- * musicians never need the code. No config: no gate.
+ * refused request doesn't wake the database. Each refusal is logged (#392, `Access required` at
+ * `info`: the method, `refusedPath`, the user agent cut short; never the query nor the IP
+ * address), to measure what the gate keeps away. Following a valid email link grants access:
+ * invited musicians never need the code. No config: no gate.
  */
 export function accessGate(config: AccessConfig | undefined) {
-  return createMiddleware(async (c, next) => {
+  return createMiddleware<LogEnv>(async (c, next) => {
     if (!config) return next();
     const open = OPEN_PATHS.some((path) => path.test(c.req.path));
     if (!open && !hasAccess(c, config)) {
+      c.var.log.info("Access required", {
+        method: c.req.method,
+        path: refusedPath(c.req.path),
+        userAgent: cut(c.req.header("user-agent") ?? "", MAX_LENGTH.userAgent),
+      });
       return apiError(c, 403, "Access code required", "access_required");
     }
     await next();
@@ -96,9 +114,14 @@ export function accessGate(config: AccessConfig | undefined) {
   });
 }
 
-/** `GET /api/access`: whether the code is needed and given; `POST`: checks a code. */
+/**
+ * `GET /api/access`: whether the code is needed and given; `POST`: checks a code. A wrong code is
+ * logged (#392), for Cockpit's Grafana: `Access code refused` at `info`, attempts over the limit
+ * `Access code attempts limited` at `warn`; with the user agent cut short, never the code typed
+ * nor the client's IP address, and nothing in the database.
+ */
 export function accessRoutes(db: Db, config: AccessConfig | undefined) {
-  return new Hono()
+  return new Hono<LogEnv>()
     .get("/", (c) =>
       c.json({ required: config !== undefined, granted: !config || hasAccess(c, config) }),
     )
@@ -106,12 +129,19 @@ export function accessRoutes(db: Db, config: AccessConfig | undefined) {
       if (!config) return c.body(null, 204);
       const ip = c.req.header(config.clientIpHeader)?.split(",")[0]?.trim() || "unknown";
       const retryAfter = await hit(db, ACCESS_CODES, ip);
+      const userAgent = cut(c.req.header("user-agent") ?? "", MAX_LENGTH.userAgent);
       if (retryAfter > 0) {
+        c.var.log.warn("Access code attempts limited", {
+          rule: ACCESS_CODES.name,
+          retryAfter,
+          userAgent,
+        });
         c.header("Retry-After", String(retryAfter));
         return apiError(c, 429, "Too many attempts, try again later");
       }
       const given = accessToken({ ...config, code: c.req.valid("json").code.trim() });
       if (!sameToken(given, accessToken(config))) {
+        c.var.log.info("Access code refused", { userAgent });
         return apiError(c, 403, "Wrong access code", "access_code_invalid");
       }
       grantAccess(c, config);
