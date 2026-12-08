@@ -153,6 +153,20 @@ test("an admin writes a note to the band's members only; the draft is kept (#373
   await web.close();
 });
 
+test("an admin follows the band's activity in the feed, by kind (#374)", async ({ page }) => {
+  await adminBandPage(page);
+  await page.getByRole("link", { name: "All its activity" }).click();
+  await expect(page.getByText(`Band: ${band.name}`)).toBeVisible();
+  await expect(page.getByText(/created the setlist “Summer tour”/)).toBeVisible();
+  await page.getByLabel("Kind").click();
+  await page.getByRole("option", { name: "Gigs" }).click();
+  await expect(page.getByText(/created the gig “Fête du port”/)).toBeVisible();
+  await expect(page.getByText(/created the setlist/)).toBeHidden();
+  // The band's filter removed: every band's gigs.
+  await page.getByRole("button", { name: `Remove the filter Band: ${band.name}` }).click();
+  await expect(page.getByText(`Band: ${band.name}`)).toBeHidden();
+});
+
 test("an admin suspends the band: its members only see that, until it's enabled (#248)", async ({
   page,
 }) => {

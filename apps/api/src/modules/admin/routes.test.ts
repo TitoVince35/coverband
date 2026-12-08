@@ -496,6 +496,40 @@ describe.skipIf(!databaseUrl)("admin API", () => {
       expect(lea.data.lastActivityAt).not.toBeNull();
     });
 
+    test("the activity feed: every band's, filtered by band, user and kind (#374)", async () => {
+      // A note being read isn't in the feed.
+      await db.insert(activity).values({
+        bandId: null,
+        actorId: ids.lea ?? "",
+        action: "notification.read",
+        targetType: "notification",
+        targetId: bandId,
+      });
+      type Feed = {
+        data: { action: string; actorName: string; band: { name: string } | null }[];
+        total: number;
+      };
+      const feed = async (query: string) =>
+        (await (await call(`/activity?${query}`)).json()) as Feed;
+      const ofBand = await feed(`bandId=${bandId}`);
+      expect(ofBand.total).toBe(3);
+      expect(
+        ofBand.data.every((e) => e.action === "song.added" && e.band?.name === `Duo ${run2}`),
+      ).toBe(true);
+      expect(ofBand.data.map((e) => e.actorName)).toEqual([
+        `lea ${run2}`,
+        `lea ${run2}`,
+        `max ${run2}`,
+      ]);
+      expect((await feed(`actorId=${ids.lea}`)).total).toBe(2);
+      expect((await feed(`bandId=${bandId}&kind=songs`)).total).toBe(3);
+      expect((await feed(`bandId=${bandId}&kind=gigs`)).total).toBe(0);
+      const paged = await feed(`bandId=${bandId}&perPage=2&page=2`);
+      expect(paged.data).toHaveLength(1);
+      expect((await call("/activity?kind=parties")).status).toBe(400);
+      expect((await call("/activity", { cookie: await login(email("solo")) })).status).toBe(403);
+    });
+
     test("every band's open musician invitations: sent again, revoked (#372)", async () => {
       const scope = { role: "musician" as const, band: { id: bandId, name: `Duo ${run2}` } };
       const invited = await invite(deps, scope, {

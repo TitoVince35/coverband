@@ -1,5 +1,6 @@
 import { type Instrument, instrumentLabel } from "@coverband/shared";
 import { useRecordContext } from "ra-core";
+import { activityLink } from "@/components/activity";
 import { DataTable } from "@/components/admin/data-table";
 import { DateField } from "@/components/admin/date-field";
 import { List } from "@/components/admin/list";
@@ -117,11 +118,20 @@ export function BandList() {
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="flex flex-row items-baseline justify-between gap-4">
         <CardTitle className="font-heading font-semibold text-lg">{title}</CardTitle>
+        {action}
       </CardHeader>
       <CardContent>{children}</CardContent>
     </Card>
@@ -229,7 +239,14 @@ function BandPage() {
           />
         </Section>
       </div>
-      <Section title="Latest activity">
+      <Section
+        title="Latest activity"
+        action={
+          <a href={activityLink({ bandId: band.id })} className="text-sm underline">
+            All its activity
+          </a>
+        }
+      >
         {band.journal.length === 0 ? (
           <p className="text-muted-foreground">Nothing has happened yet.</p>
         ) : (
