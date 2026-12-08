@@ -1019,6 +1019,7 @@
     "memberJoined": "{{name}} joined the band",
     "memberPromoted": "{{name}} made {{member}} a band leader",
     "memberSteppedDown": "{{name}} stepped down as band leader",
+    "memberMadeMusician": "{{name}} made {{member}} a musician again",
     "aMember": "a member",
     "genreChanged": "{{name}} changed the genre to {{genre}}",
     "genreRemoved": "{{name}} removed the genre",

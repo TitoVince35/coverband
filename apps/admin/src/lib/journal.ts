@@ -15,6 +15,8 @@ export type JournalEntry = {
   logo?: "changed" | "removed";
   /** The member made band leader (#384), null once deleted. */
   member?: string | null;
+  /** The role an admin gave a member (#385). */
+  role?: string | null;
 };
 
 /**
@@ -99,6 +101,12 @@ export function journalSentence(entry: JournalEntry, { outsideBand = false } = {
     return entry.genre
       ? `${name} changed the genre to ${entry.genre}`
       : `${name} removed the genre`;
+  }
+  if (entry.action === "member.role_changed") {
+    const member = entry.member ?? "a member";
+    return entry.role === "musician"
+      ? `${name} made ${member} a musician again`
+      : `${name} made ${member} a band leader`;
   }
   if (entry.action === "band.logo_changed" && entry.logo === "removed") {
     return `${name} removed the band's logo`;

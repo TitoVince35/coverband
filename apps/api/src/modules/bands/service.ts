@@ -448,16 +448,19 @@ export class LastBandLeaderError extends AppError {
   }
 }
 
+/** Who changes a role: one of the band's leaders (#384), or an admin (#385). */
+export type RoleChanger = { id: string; admin?: boolean };
+
 /**
- * A band leader changes a member's role (#384): promotes a musician, or steps down themselves
- * (another leader's role is an admin's). A band always keeps a band leader: its memberships are
+ * Changes a member's role. A band leader promotes a musician, or steps down themselves (#384);
+ * an admin changes anyone's (#385). A band always keeps a band leader: its memberships are
  * locked first, so two leaders stepping down at once can't both succeed. The same role again
  * changes nothing and records nothing.
  */
 export function setMemberRole(
   db: Db,
   change: { bandId: string; userId: string; role: BandRole },
-  actorId: string,
+  actor: RoleChanger,
 ): Promise<{ role: BandRole }> {
   const { bandId, userId, role } = change;
   return db.transaction(async (tx) => {
@@ -468,7 +471,7 @@ export function setMemberRole(
       .for("update");
     const member = members.find((row) => row.userId === userId);
     if (!member) throw new AppError("not_found", "Member not found");
-    if (role === "musician" && userId !== actorId) {
+    if (!actor.admin && role === "musician" && userId !== actor.id) {
       throw new AppError("forbidden", "A band leader steps down only themselves");
     }
     if (member.role === role) return { role };
@@ -483,9 +486,13 @@ export function setMemberRole(
       .set({ role })
       .where(and(eq(bandMembers.bandId, bandId), eq(bandMembers.userId, userId)));
     await recordActivity(tx, {
-      action: role === "leader" ? "member.promoted" : "member.stepped_down",
+      action: actor.admin
+        ? "member.role_changed"
+        : role === "leader"
+          ? "member.promoted"
+          : "member.stepped_down",
       bandId,
-      actorId,
+      actorId: actor.id,
       target: { type: "user", id: userId },
       data: { role },
     });

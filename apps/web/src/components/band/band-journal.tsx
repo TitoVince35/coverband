@@ -25,6 +25,8 @@ const SENTENCES = {
   "member.instruments_changed": "journal.instrumentsChanged",
   "member.promoted": "journal.memberPromoted",
   "member.stepped_down": "journal.memberSteppedDown",
+  // An admin's change (#385): made band leader, or musician again (below).
+  "member.role_changed": "journal.memberPromoted",
   "song.added": "journal.songAdded",
   "song.updated": "journal.songUpdated",
   "song.status_changed": "journal.songStatusChanged",
@@ -181,15 +183,22 @@ export function JournalList({
             ? t("journal.genreRemoved", { name })
             : entry.action === "band.logo_changed" && "logo" in entry && entry.logo === "removed"
               ? t("journal.logoRemoved", { name })
-              : t(SENTENCES[entry.action], {
-                  name,
-                  genre: "genre" in entry ? entry.genre : "",
-                  song,
-                  setlist,
-                  gig,
-                  member: "member" in entry && entry.member ? entry.member : t("journal.aMember"),
-                  status: statusWord(entry),
-                });
+              : entry.action === "member.role_changed" &&
+                  "role" in entry &&
+                  entry.role === "musician"
+                ? t("journal.memberMadeMusician", {
+                    name,
+                    member: "member" in entry && entry.member ? entry.member : t("journal.aMember"),
+                  })
+                : t(SENTENCES[entry.action], {
+                    name,
+                    genre: "genre" in entry ? entry.genre : "",
+                    song,
+                    setlist,
+                    gig,
+                    member: "member" in entry && entry.member ? entry.member : t("journal.aMember"),
+                    status: statusWord(entry),
+                  });
         const parts = splitAtMarker(sentence);
         let text: ReactNode = sentence;
         if (parts && entry.target && linkText) {

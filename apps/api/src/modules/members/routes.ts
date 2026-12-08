@@ -42,7 +42,7 @@ export function memberRoutes(deps: AppDeps) {
               userId: c.req.valid("param").userId,
               role: c.req.valid("json").role,
             },
-            c.var.user.id,
+            { id: c.var.user.id },
           );
           return c.json(result);
         },

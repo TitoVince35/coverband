@@ -3,6 +3,7 @@ import { ADMIN_APP_URL } from "./playwright.config";
 import {
   ADMIN,
   addGig,
+  addMusician,
   addSetlist,
   adminAppLogin,
   type Band,
@@ -99,6 +100,40 @@ test("an admin sees what the band does: setlists, gigs, last activity (#371)", a
   await expect(page.getByText("1-1 of 1")).toBeVisible();
   await page.getByRole("button", { name: "Quiet for 30 days" }).click();
   await expect(page.getByText("No results found")).toBeVisible();
+});
+
+test("an admin changes a member's role, never leaving the band without a band leader (#385)", async ({
+  page,
+  browser,
+}) => {
+  const max = await addMusician(browser, band, "Max");
+  await adminBandPage(page);
+  const lineup = page.getByRole("listitem");
+  // The only band leader stays one.
+  await lineup
+    .filter({ hasText: band.leaderName })
+    .getByRole("button", { name: "Make musician" })
+    .click();
+  await page.getByRole("dialog").getByRole("button", { name: "Make musician" }).click();
+  await expect(page.getByText("A band keeps at least one band leader")).toBeVisible();
+
+  await lineup
+    .filter({ hasText: max.name })
+    .getByRole("button", { name: "Make band leader" })
+    .click();
+  await expect(page.getByText(`Make ${max.name} a band leader of ${band.name}?`)).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Make band leader" }).click();
+  await expect(page.getByText(`${max.name} is now a band leader`)).toBeVisible();
+  // Now a band leader: the button turns the other way.
+  await expect(
+    lineup.filter({ hasText: max.name }).getByRole("button", { name: "Make musician" }),
+  ).toBeVisible();
+  await expect(page.getByText(`made ${max.name} a band leader`)).toBeVisible();
+
+  // The band's journal tells the members, and the new band leader can invite.
+  await max.page.goto(`/b/${band.slug}/lineup`);
+  await expect(max.page.getByRole("button", { name: "Invite a musician" })).toBeVisible();
+  await max.page.context().close();
 });
 
 test("an admin sees the band leader's musician invitation and revokes it (#372)", async ({

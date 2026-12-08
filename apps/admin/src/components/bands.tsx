@@ -8,6 +8,7 @@ import { SearchInput } from "@/components/admin/search-input";
 import { Show } from "@/components/admin/show";
 import { ToggleFilterButton } from "@/components/admin/toggle-filter-button";
 import { BandActions } from "@/components/band-actions";
+import { MemberRoleButton } from "@/components/member-role";
 import { StorageRing } from "@/components/storage-ring";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -177,17 +178,20 @@ function BandPage() {
           ) : (
             <ul className="space-y-3">
               {band.lineup.map((member) => (
-                <li key={member.userId}>
-                  <p className="font-medium">
-                    {member.name}
-                    {member.role === "leader" && (
-                      <span className="ml-2 text-muted-foreground text-sm">band leader</span>
-                    )}
-                  </p>
-                  <p className="text-muted-foreground text-sm">
-                    {member.instruments.map((i) => instrumentLabel(i, "en")).join(", ") ||
-                      "No instruments"}
-                  </p>
+                <li key={member.userId} className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-medium">
+                      {member.name}
+                      {member.role === "leader" && (
+                        <span className="ml-2 text-muted-foreground text-sm">band leader</span>
+                      )}
+                    </p>
+                    <p className="text-muted-foreground text-sm">
+                      {member.instruments.map((i) => instrumentLabel(i, "en")).join(", ") ||
+                        "No instruments"}
+                    </p>
+                  </div>
+                  <MemberRoleButton band={band} member={member} />
                 </li>
               ))}
             </ul>
