@@ -1,6 +1,8 @@
 # 028 - Several band leaders, and admins inviting into a band
 
 > 🕒 Study posted on Tuesday 2026/12/08 16:50
+>
+> 🕒 Issues completed on Tuesday 2026/12/08 17:20
 
 Vince's request (todo list): "ability to have many band leaders, admin can invite users to a band". This study challenges both and plans them.
 
