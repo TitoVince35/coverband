@@ -418,14 +418,17 @@ export function membersOf(db: Db, bandId: string) {
     .orderBy(asc(bandMembers.joinedAt));
 }
 
-/** Someone joins a band (accepting an invitation), with their instruments in it. */
+/**
+ * Someone joins a band (accepting an invitation), with their instruments in it. `founder`: the
+ * band leader who just created it; the journals leave their join out ("created the band").
+ */
 export async function addMember(
   tx: Tx,
-  member: { bandId: string; userId: string; role: BandRole },
+  member: { bandId: string; userId: string; role: BandRole; founder?: boolean },
   instruments: readonly Instrument[],
   invitationId: string,
 ) {
-  const { bandId, userId, role } = member;
+  const { bandId, userId, role, founder = false } = member;
   const [existing] = await tx
     .select({ userId: bandMembers.userId })
     .from(bandMembers)
@@ -438,7 +441,65 @@ export async function addMember(
     bandId,
     actorId: userId,
     target: { type: "user", id: userId },
-    data: { role, invitationId },
+    data: { role, invitationId, ...(founder ? { founder: true } : {}) },
+  });
+}
+
+export class LastBandLeaderError extends AppError {
+  constructor() {
+    super("last_band_leader", "A band keeps at least one band leader");
+  }
+}
+
+/** Who changes a role: one of the band's leaders (#384), or an admin (#385). */
+export type RoleChanger = { id: string; admin?: boolean };
+
+/**
+ * Changes a member's role. A band leader promotes a musician, or steps down themselves (#384);
+ * an admin changes anyone's (#385). A band always keeps a band leader: its memberships are
+ * locked first, so two leaders stepping down at once can't both succeed. The same role again
+ * changes nothing and records nothing.
+ */
+export function setMemberRole(
+  db: Db,
+  change: { bandId: string; userId: string; role: BandRole },
+  actor: RoleChanger,
+): Promise<{ role: BandRole }> {
+  const { bandId, userId, role } = change;
+  return db.transaction(async (tx) => {
+    const members = await tx
+      .select({ userId: bandMembers.userId, role: bandMembers.role })
+      .from(bandMembers)
+      .where(eq(bandMembers.bandId, bandId))
+      .for("update");
+    const member = members.find((row) => row.userId === userId);
+    if (!member) throw new AppError("not_found", "Member not found");
+    if (!actor.admin && role === "musician" && userId !== actor.id) {
+      throw new AppError("forbidden", "A band leader steps down only themselves");
+    }
+    if (member.role === role) return { role };
+    if (
+      role === "musician" &&
+      !members.some((row) => row.userId !== userId && row.role === "leader")
+    ) {
+      throw new LastBandLeaderError();
+    }
+    await tx
+      .update(bandMembers)
+      .set({ role })
+      .where(and(eq(bandMembers.bandId, bandId), eq(bandMembers.userId, userId)));
+    await recordActivity(tx, {
+      action: actor.admin
+        ? "member.role_changed"
+        : role === "leader"
+          ? "member.promoted"
+          : "member.stepped_down",
+      bandId,
+      actorId: actor.id,
+      target: { type: "user", id: userId },
+      data: { role },
+    });
+    return { role };
   });
 }
 

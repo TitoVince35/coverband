@@ -3,10 +3,13 @@ import { ADMIN_APP_URL } from "./playwright.config";
 import {
   ADMIN,
   addGig,
+  addMusician,
   addSetlist,
   adminAppLogin,
   type Band,
   dateIn,
+  email,
+  invitationLink,
   login,
   newBand,
   openAdminRow,
@@ -99,6 +102,85 @@ test("an admin sees what the band does: setlists, gigs, last activity (#371)", a
   await expect(page.getByText("1-1 of 1")).toBeVisible();
   await page.getByRole("button", { name: "Quiet for 30 days" }).click();
   await expect(page.getByText("No results found")).toBeVisible();
+});
+
+test("an admin changes a member's role, never leaving the band without a band leader (#385)", async ({
+  page,
+  browser,
+}) => {
+  const max = await addMusician(browser, band, "Max");
+  await adminBandPage(page);
+  const lineup = page.getByRole("listitem");
+  // The only band leader stays one.
+  await lineup
+    .filter({ hasText: band.leaderName })
+    .getByRole("button", { name: "Make musician" })
+    .click();
+  await page.getByRole("dialog").getByRole("button", { name: "Make musician" }).click();
+  await expect(page.getByText("A band keeps at least one band leader")).toBeVisible();
+
+  await lineup
+    .filter({ hasText: max.name })
+    .getByRole("button", { name: "Make band leader" })
+    .click();
+  await expect(page.getByText(`Make ${max.name} a band leader of ${band.name}?`)).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Make band leader" }).click();
+  await expect(page.getByText(`${max.name} is now a band leader`)).toBeVisible();
+  // Now a band leader: the button turns the other way.
+  await expect(
+    lineup.filter({ hasText: max.name }).getByRole("button", { name: "Make musician" }),
+  ).toBeVisible();
+  await expect(page.getByText(`made ${max.name} a band leader`)).toBeVisible();
+
+  // The band's journal tells the members, and the new band leader can invite.
+  await max.page.goto(`/b/${band.slug}/lineup`);
+  await expect(max.page.getByRole("button", { name: "Invite a musician" })).toBeVisible();
+  await max.page.context().close();
+});
+
+test("an admin invites someone into the band as band leader, who joins as one (#386)", async ({
+  page,
+  browser,
+}) => {
+  const address = email("cora-moderated");
+  await adminBandPage(page);
+  await page.getByRole("button", { name: "Invite", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(`Invite someone into ${band.name}`)).toBeVisible();
+  await dialog.getByLabel("Email", { exact: true }).fill(address);
+  await dialog.getByLabel("Role").selectOption("leader");
+  await dialog.getByLabel("Email's language").selectOption("en");
+  await dialog.getByRole("button", { name: "Send invitation" }).click();
+  await expect(page.getByText(`Invitation sent to ${address}`)).toBeVisible();
+  await page.goto(`${ADMIN_APP_URL}/#/band-invitations`);
+  await expect(
+    page.getByRole("row").filter({ hasText: address }).getByText("Band leader"),
+  ).toBeVisible();
+
+  // The band leader sees it with their own.
+  await leader.goto(`/b/${band.slug}/lineup`);
+  const invited = leader.getByRole("listitem").filter({ hasText: address });
+  await expect(invited.getByText(/^band leader$/i)).toBeVisible();
+
+  const cora = await (await browser.newContext()).newPage();
+  await cora.goto(await invitationLink(address));
+  await expect(cora.getByText(`Join ${band.name}`).first()).toBeVisible();
+  await expect(cora.getByText(`to join ${band.name} as band leader`)).toBeVisible();
+  await cora.getByLabel("First name").fill("Cora");
+  await cora.getByLabel("Last name").fill("Leader");
+  await cora.getByLabel("Main instrument").fill("Drums");
+  await cora.getByLabel("Main instrument").press("Escape");
+  await cora.getByLabel("Main instrument").press("Enter");
+  await cora.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await cora.getByLabel("Confirm password").fill(PASSWORD);
+  await cora.getByRole("button", { name: "Next" }).click();
+  await cora.getByRole("button", { name: "Join the band" }).click();
+  await expect(cora.getByRole("heading", { name: band.name })).toBeVisible();
+  // The journal tells it (only a founder's join is left out), and she leads.
+  await expect(cora.getByText("Cora Leader joined the band")).toBeVisible();
+  await cora.getByRole("link", { name: "Lineup" }).click();
+  await expect(cora.getByRole("button", { name: "Invite a musician" })).toBeVisible();
+  await cora.context().close();
 });
 
 test("an admin sees the band leader's musician invitation and revokes it (#372)", async ({

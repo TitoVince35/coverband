@@ -67,13 +67,16 @@ export function OnboardingWizard({
   email,
   inviterName,
   joining,
+  asLeader = false,
   newAccount,
 }: {
   token: string;
   email: string;
   inviterName: string;
-  /** Name of the band a musician joins; null for a band leader, who creates one. */
+  /** Name of the band they join; null for a band leader who creates one. */
   joining: string | null;
+  /** Joining as a band leader, invited by an admin (#386). */
+  asLeader?: boolean;
   newAccount: boolean;
 }) {
   const { t } = useTranslation();
@@ -166,7 +169,10 @@ export function OnboardingWizard({
           <CardDescription>
             {joining === null
               ? t("invite.intro", { inviter: inviterName })
-              : t("invite.join.intro", { inviter: inviterName, band: joining })}
+              : t(asLeader ? "invite.join.introLeader" : "invite.join.intro", {
+                  inviter: inviterName,
+                  band: joining,
+                })}
           </CardDescription>
         )}
       </CardHeader>

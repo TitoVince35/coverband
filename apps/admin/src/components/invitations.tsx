@@ -1,4 +1,4 @@
-import { LANGUAGES, type Language } from "@coverband/shared";
+import { type BandRole, LANGUAGES, type Language } from "@coverband/shared";
 import { useMutation } from "@tanstack/react-query";
 import { MailPlus, RotateCw, X } from "lucide-react";
 import { useDataProvider, useNotify, useRecordContext, useRefresh } from "ra-core";
@@ -29,11 +29,12 @@ type Invitation = {
   createdAt: string;
   expiresAt: string;
   status: "pending" | "expired";
-  /** A musician's invitation (#372): the band it's for. */
+  /** A band's invitation (#372): the band it's for, and the role it gives (#386). */
   band?: { id: string; name: string };
+  role?: BandRole;
 };
 
-/** The two lists: band leader invitations (#250) and every band's musician invitations (#372). */
+/** The two lists: new bands' leader invitations (#250) and every band's invitations (#372). */
 type InvitationResource = "invitations" | "band-invitations";
 
 /** Invites a band leader (#250): an email with a link to create their band, valid 48 hours. */
@@ -123,6 +124,124 @@ function InviteButton() {
       </Dialog>
     </>
   );
+}
+
+/**
+ * Invites someone into a band (#386), as a musician or a band leader: an email with a link to join
+ * it, valid 48 hours. On the band's page.
+ */
+export function BandInviteButton({ band }: { band: { id: string; name: string } }) {
+  const dataProvider = useDataProvider<AdminDataProvider>();
+  const notify = useNotify();
+  const refresh = useRefresh();
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<BandRole>("musician");
+  const [language, setLanguage] = useState<Language>("fr");
+  const invite = useMutation({
+    mutationFn: () =>
+      dataProvider.create("band-invitations", {
+        data: { bandId: band.id, email, role, language },
+      }),
+    onSuccess: () => {
+      setOpen(false);
+      notify(`Invitation sent to ${email.trim().toLowerCase()}`, { type: "success" });
+      refresh();
+    },
+    onError: (error: Error) => notify(error.message, { type: "error" }),
+  });
+  const select = "h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm";
+
+  return (
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          setEmail("");
+          setRole("musician");
+          setOpen(true);
+        }}
+      >
+        <MailPlus />
+        Invite
+      </Button>
+      <Dialog open={open} onOpenChange={(next) => !invite.isPending && setOpen(next)}>
+        <DialogContent>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              invite.mutate();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>Invite someone into {band.name}</DialogTitle>
+              <DialogDescription>
+                They'll receive an email to join the band, an account too if they have none. The
+                link is valid for 48 hours; its band leaders see the invitation in their lineup.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-2">
+              <Label htmlFor="band-invite-email">Email</Label>
+              <Input
+                id="band-invite-email"
+                type="email"
+                required
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="band-invite-role">Role</Label>
+              <select
+                id="band-invite-role"
+                value={role}
+                onChange={(event) => setRole(event.target.value as BandRole)}
+                className={select}
+              >
+                <option value="musician">Musician</option>
+                <option value="leader">Band leader</option>
+              </select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="band-invite-language">Email's language</Label>
+              <select
+                id="band-invite-language"
+                value={language}
+                onChange={(event) => setLanguage(event.target.value as Language)}
+                className={select}
+              >
+                {Object.entries(LANGUAGES).map(([code, name]) => (
+                  <option key={code} value={code}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={invite.isPending}
+                onClick={() => setOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={invite.isPending}>
+                Send invitation
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function RoleName() {
+  const role = useRecordContext<Invitation>()?.role;
+  return <>{role === "leader" ? "Band leader" : "Musician"}</>;
 }
 
 function Status() {
@@ -227,13 +346,14 @@ function BandName() {
 }
 
 /**
- * Every band's musician invitations still open (#372), sent by their band leaders: pending or
- * expired, newest first; sent again or revoked here as the band leader would.
+ * Every band's invitations still open (#372): musicians invited by their band leaders, anyone
+ * invited by an admin (#386, with their role); pending or expired, newest first; sent again or
+ * revoked here as the band leader would.
  */
 export function BandInvitationList() {
   return (
     <List
-      title="Musician invitations"
+      title="Band invitations"
       exporter={false}
       actions={false}
       pagination={false}
@@ -244,6 +364,9 @@ export function BandInvitationList() {
           <BandName />
         </DataTable.Col>
         <DataTable.Col source="email" label="Email" disableSort />
+        <DataTable.Col label="Role" disableSort>
+          <RoleName />
+        </DataTable.Col>
         <DataTable.Col source="language" label="Language" disableSort />
         <DataTable.Col source="invitedBy" label="Invited by" disableSort />
         <DataTable.Col source="createdAt" label="Sent" disableSort>

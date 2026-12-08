@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { APP_NAME, DOCUMENT_LIMITS } from "@coverband/shared";
-import { eq, inArray, like } from "drizzle-orm";
+import { and, eq, inArray, like } from "drizzle-orm";
 import { createApp } from "../../app";
 import {
   activity,
@@ -22,6 +22,7 @@ import { hit } from "../../core/http/rate-limit";
 import { activityOf, createTestDeps } from "../../test-deps";
 import { INVITATION_EMAILS } from "../invitations/routes";
 import {
+  bandInvitations,
   hashToken,
   INVITATION_TTL_MS,
   invite,
@@ -566,7 +567,7 @@ describe.skipIf(!databaseUrl)("admin API", () => {
     });
 
     test("every band's open musician invitations: sent again, revoked (#372)", async () => {
-      const scope = { role: "musician" as const, band: { id: bandId, name: `Duo ${run2}` } };
+      const scope = bandInvitations({ id: bandId, name: `Duo ${run2}` });
       const invited = await invite(deps, scope, {
         email: email("guest"),
         language: "fr",
@@ -613,6 +614,87 @@ describe.skipIf(!databaseUrl)("admin API", () => {
       expect((await call("/band-invitations", { cookie: await login(email("solo")) })).status).toBe(
         403,
       );
+    });
+
+    test("an admin invites someone into a band as band leader, who joins as one (#386)", async () => {
+      const guest = email("coleader");
+      const sent = mailer.sent.length;
+      const res = await call("/band-invitations", {
+        method: "POST",
+        body: { bandId, email: guest, language: "en", role: "leader" },
+      });
+      expect(res.status).toBe(201);
+      const { data } = (await res.json()) as { data: { id: string } };
+      expect(mailer.sent.length).toBe(sent + 1);
+      expect(mailer.sent.at(-1)?.text).toContain(`join Duo ${run2} as band leader`);
+      const token = lastToken();
+
+      // Listed with its role: in the console and in the band's own list.
+      const listed = (await (await call("/band-invitations")).json()) as {
+        data: { id: string; role: string }[];
+      };
+      expect(listed.data.find((i) => i.id === data.id)?.role).toBe("leader");
+      const lea = await login(email("lea"));
+      const own = await app.request(`/api/bands/duo-${run2}/invitations`, {
+        headers: { cookie: lea },
+      });
+      const { invitations: open } = (await own.json()) as {
+        invitations: { id: string; role: string; invitedBy: string }[];
+      };
+      expect(open.find((i) => i.id === data.id)).toMatchObject({
+        role: "leader",
+        invitedBy: "Ada Admin",
+      });
+      expect((await activityOf(db, data.id)).at(-1)).toMatchObject({
+        action: "invitation.sent",
+        bandId,
+        actorId: adminId,
+        data: { role: "leader" },
+      });
+
+      // Refused: a second one for that email, a member, an unknown band, a wrong role.
+      const again = { bandId, email: guest, language: "en", role: "musician" };
+      expect((await call("/band-invitations", { method: "POST", body: again })).status).toBe(409);
+      const member = { ...again, email: email("lea") };
+      expect((await call("/band-invitations", { method: "POST", body: member })).status).toBe(409);
+      const nowhere = { ...again, bandId: crypto.randomUUID() };
+      expect((await call("/band-invitations", { method: "POST", body: nowhere })).status).toBe(404);
+      const captain = { ...again, role: "captain" };
+      expect((await call("/band-invitations", { method: "POST", body: captain })).status).toBe(400);
+      const forbidden = { method: "POST", body: { ...again, email: email("other") }, cookie: lea };
+      expect((await call("/band-invitations", forbidden)).status).toBe(403);
+
+      // The invitation page says which band; accepting joins it as band leader, no band created.
+      const view = (await (await app.request(`/api/invitations/${token}`)).json()) as {
+        role: string;
+        bandName: string;
+      };
+      expect(view).toMatchObject({ role: "leader", bandName: `Duo ${run2}` });
+      const accepted = await app.request(`/api/invitations/${token}/accept`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "http://localhost:3000" },
+        body: JSON.stringify({
+          newAccount: { firstName: "Cora", lastName: "Leader", password },
+        }),
+      });
+      expect(accepted.status).toBe(201);
+      expect(await accepted.json()).toMatchObject({ bandSlug: `duo-${run2}` });
+      const [joined] = await db
+        .select({ role: bandMembers.role })
+        .from(bandMembers)
+        .innerJoin(users, eq(users.id, bandMembers.userId))
+        .where(and(eq(bandMembers.bandId, bandId), eq(users.email, guest)));
+      expect(joined?.role).toBe("leader");
+      // The band's journal shows them joining (only a founder's join is left out).
+      const page = (await (await call(`/bands/${bandId}`)).json()) as {
+        data: { journal: { action: string; actorName: string }[] };
+      };
+      expect(page.data.journal[0]).toMatchObject({
+        action: "member.joined",
+        actorName: "Cora Leader",
+      });
+      // Gone again: the next tests count on Lea and Max alone.
+      await db.delete(users).where(eq(users.email, guest));
     });
 
     test("a user's page: the last session, and the link to view the app as them", async () => {
@@ -687,6 +769,44 @@ describe.skipIf(!databaseUrl)("admin API", () => {
       expect(mailer.sent.length).toBe(sent + 1);
       expect(mailer.sent.at(-1)?.to).toBe(email("solo"));
       expect(mailer.sent.at(-1)?.text).toContain("/api/auth/reset-password/");
+    });
+
+    test("an admin changes a member's role, never leaving a band without a band leader (#385)", async () => {
+      const setRole = (userId: string, role: string, cookie = adminCookie) =>
+        call(`/bands/${bandId}/members/${userId}`, { method: "PATCH", body: { role }, cookie });
+      const lea = ids.lea ?? "";
+      const max = ids.max ?? "";
+      expect((await setRole(max, "musician", await login(email("lea")))).status).toBe(403);
+
+      const changed = await setRole(max, "musician");
+      expect(changed.status).toBe(200);
+      const { data } = (await changed.json()) as {
+        data: {
+          lineup: { userId: string; role: string }[];
+          journal: { action: string; member?: string; role?: string }[];
+        };
+      };
+      expect(data.lineup.find((member) => member.userId === max)?.role).toBe("musician");
+      expect(data.journal[0]).toMatchObject({
+        action: "member.role_changed",
+        actorName: "Ada Admin",
+        member: `max ${run2}`,
+        role: "musician",
+      });
+      expect((await activityOf(db, max)).at(-1)).toMatchObject({
+        action: "member.role_changed",
+        bandId,
+        actorId: adminId,
+        data: { role: "musician" },
+      });
+
+      const refused = await setRole(lea, "musician");
+      expect(refused.status).toBe(409);
+      expect(await refused.json()).toMatchObject({ error: { code: "last_band_leader" } });
+      expect((await setRole(ids.solo ?? "", "leader")).status).toBe(404);
+      expect((await setRole(max, "captain")).status).toBe(400);
+      // Back as it was: Lea and Max lead together.
+      expect((await setRole(max, "leader")).status).toBe(200);
     });
 
     test("deleting: refused for the only band leader of a band, then done", async () => {

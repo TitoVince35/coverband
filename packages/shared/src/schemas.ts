@@ -4,7 +4,7 @@
 
 import { z } from "zod";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./auth";
-import { FIELD_MAX_LENGTH } from "./bands";
+import { BAND_ROLES, FIELD_MAX_LENGTH } from "./bands";
 import { CONTACT_MESSAGE, CONTACT_SUBJECTS } from "./contact";
 import { DOCUMENT_LIMITS } from "./documents";
 import { MAX_SONG_DURATION } from "./duration";
@@ -57,6 +57,12 @@ export const invitationBody = z.object({
   language: z.enum(Object.keys(LANGUAGES) as [Language, ...Language[]]),
 });
 
+/** An admin invites someone into a band, as a musician or a band leader (#386). */
+export const bandInvitationBody = invitationBody.extend({
+  bandId: z.uuid(),
+  role: z.enum(BAND_ROLES),
+});
+
 /** Accepting an invitation, the wizard's last step. */
 export const acceptInvitationBody = z.object({
   /** Optional main instrument. */
@@ -94,6 +100,9 @@ export const logoUploadBody = z.object({
 
 /** A member's own instruments in a band. */
 export const instrumentsBody = z.object({ instruments: instrumentList });
+
+/** A member's new role in a band (#384). */
+export const memberRoleBody = z.object({ role: z.enum(BAND_ROLES) });
 
 /** The logged-in user's profile. */
 export const profileBody = z.object({

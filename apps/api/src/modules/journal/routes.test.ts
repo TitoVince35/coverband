@@ -121,7 +121,7 @@ describe.skipIf(!databaseUrl)("band journal", () => {
     expect(entries.map((e) => e.target)).toEqual([null, null, null]);
   });
 
-  test('a band leader\'s joining is said by "created the band" alone', async () => {
+  test("the founder's joining is said by \"created the band\" alone; another band leader's shows (#386)", async () => {
     const [band] = await db.select({ id: bands.id }).from(bands).where(eq(bands.slug, slug));
     await db.insert(activity).values([
       {
@@ -137,6 +137,15 @@ describe.skipIf(!databaseUrl)("band journal", () => {
         actorId: ids.lea,
         targetType: "user",
         targetId: ids.lea ?? "",
+        data: { role: "leader", founder: true },
+      },
+      // A band leader invited into the band by an admin (#386).
+      {
+        action: "member.joined",
+        bandId: band?.id,
+        actorId: ids.max,
+        targetType: "user",
+        targetId: ids.max ?? "",
         data: { role: "leader" },
       },
       {
@@ -158,7 +167,7 @@ describe.skipIf(!databaseUrl)("band journal", () => {
     ]);
     const { entries } = await journal("max");
     const joined = entries.filter((e) => e.action === "member.joined");
-    expect(joined.map((e) => e.actorName)).toEqual(["Max Moe", "Max Moe"]);
+    expect(joined.map((e) => e.actorName)).toEqual(["Max Moe", "Max Moe", "Max Moe"]);
     expect(entries.some((e) => e.action === "band.created")).toBe(true);
   });
 

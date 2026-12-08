@@ -86,6 +86,20 @@
       "title": "Invite a musician",
       "description": "They'll receive an email to join {{band}}. The link is valid for 48 hours."
     },
+    "role": {
+      "actions": "Actions for {{name}}",
+      "promote": "Make band leader",
+      "promoteTitle": "Make {{name}} a band leader?",
+      "promoteDescription": "Like you, they'll invite musicians, change the band's genre and logo, and delete any song, setlist, gig or document. Only they can step down afterwards.",
+      "promoteConfirm": "Make band leader",
+      "promoted": "{{name}} is now a band leader",
+      "stepDown": "Step down as band leader",
+      "stepDownTitle": "Step down as band leader?",
+      "stepDownDescription": "You stay in {{band}} as a musician. Only another band leader can make you band leader again.",
+      "stepDownConfirm": "Step down",
+      "steppedDown": "You're no longer a band leader",
+      "onlyLeader": "You're the only band leader: make another member band leader first."
+    },
     "instruments": {
       "edit": "Edit my instruments",
       "title": "My instruments",
@@ -832,6 +846,7 @@
     "join": {
       "title": "Join {{band}}",
       "intro": "{{inviter}} invites you to join {{band}} on {{appName}}.",
+      "introLeader": "{{inviter}} invites you to join {{band}} as band leader on {{appName}}.",
       "hasAccount": "You already have a {{appName}} account with {{email}}. Log in to join {{band}}.",
       "submit": "Join the band",
       "submitting": "Joining…"
@@ -979,7 +994,8 @@
     "gig_setlist_linked": "This gig already has its setlist: it never changes.",
     "setlist_named_by_gig": "This setlist is named after its gig: it follows the gig's name and date.",
     "too_many_posters": "This gig has as many posters as it can: remove one first.",
-    "venue_in_use": "Gigs take place at this venue: it can't be deleted."
+    "venue_in_use": "Gigs take place at this venue: it can't be deleted.",
+    "last_band_leader": "A band keeps at least one band leader: make another member band leader first."
   },
   "instruments": {
     "picker": {
@@ -1002,6 +1018,10 @@
     "someone": "Someone",
     "bandCreated": "{{name}} created the band",
     "memberJoined": "{{name}} joined the band",
+    "memberPromoted": "{{name}} made {{member}} a band leader",
+    "memberSteppedDown": "{{name}} stepped down as band leader",
+    "memberMadeMusician": "{{name}} made {{member}} a musician again",
+    "aMember": "a member",
     "genreChanged": "{{name}} changed the genre to {{genre}}",
     "genreRemoved": "{{name}} removed the genre",
     "logoChanged": "{{name}} changed the band's logo",
@@ -1009,6 +1029,9 @@
     "invitationSent": "{{name}} invited a musician",
     "invitationResent": "{{name}} sent an invitation again",
     "invitationRevoked": "{{name}} cancelled an invitation",
+    "invitationSentLeader": "{{name}} invited a band leader",
+    "invitationResentLeader": "{{name}} sent a band leader invitation again",
+    "invitationRevokedLeader": "{{name}} cancelled a band leader invitation",
     "instrumentsChanged": "{{name}} updated their instruments",
     "songAdded": "{{name}} added {{song}}",
     "songUpdated": "{{name}} updated {{song}}",

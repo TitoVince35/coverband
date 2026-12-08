@@ -1,3 +1,4 @@
+import { memberRoleBody } from "@coverband/shared/schemas";
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -5,7 +6,7 @@ import { apiError } from "../../core/errors";
 import { requireAdmin, type SessionEnv } from "../../core/http/session";
 import { validationHook } from "../../core/http/validation";
 import type { AppDeps } from "../../deps";
-import { ADMIN_BAND_SORTS, adminBandPage, setBandDisabled } from "../bands/service";
+import { ADMIN_BAND_SORTS, adminBandPage, setBandDisabled, setMemberRole } from "../bands/service";
 import { ACTIVITY_KINDS, activityFeed, type JournalSource } from "../journal/service";
 import {
   ACTIVE_DAYS,
@@ -66,6 +67,7 @@ const activityQuery = z.object({
 });
 const idParam = z.object({ id: z.uuid() });
 const statusParam = idParam.extend({ status: z.enum(["disable", "enable"]) });
+const memberParam = idParam.extend({ userId: z.string().min(1) });
 /** Deleting a band: its name, typed again. */
 const deleteBandBody = z.object({ name: z.string().max(200) });
 
@@ -147,6 +149,21 @@ export function adminRoutes(deps: AppDeps, journalSources: readonly JournalSourc
         async (c) => {
           const { id, status } = c.req.valid("param");
           await setBandDisabled(db, id, status === "disable", c.var.user.id);
+          return c.json({ data: await adminBandDetails(db, id, journalSources) });
+        },
+      )
+      // A member's role (#385): the band's page in return.
+      .patch(
+        "/bands/:id/members/:userId",
+        zValidator("param", memberParam, validationHook),
+        zValidator("json", memberRoleBody, validationHook),
+        async (c) => {
+          const { id, userId } = c.req.valid("param");
+          await setMemberRole(
+            db,
+            { bandId: id, userId, role: c.req.valid("json").role },
+            { id: c.var.user.id, admin: true },
+          );
           return c.json({ data: await adminBandDetails(db, id, journalSources) });
         },
       )

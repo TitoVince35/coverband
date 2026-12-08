@@ -13,6 +13,10 @@ export type JournalEntry = {
   status?: string | null;
   genre?: string | null;
   logo?: "changed" | "removed";
+  /** The member made band leader (#384), null once deleted. */
+  member?: string | null;
+  /** The role an admin gave a member (#385). */
+  role?: string | null;
 };
 
 /**
@@ -29,6 +33,8 @@ const SENTENCES: Partial<Record<ActivityAction, string>> = {
   "invitation.resent": "{name} sent an invitation again",
   "invitation.revoked": "{name} cancelled an invitation",
   "member.instruments_changed": "{name} updated their instruments",
+  "member.promoted": "{name} made {member} a band leader",
+  "member.stepped_down": "{name} stepped down as band leader",
   "song.added": "{name} added {song}",
   "song.updated": "{name} updated {song}",
   "song.status_changed": "{name} marked {song} as {status}",
@@ -80,11 +86,12 @@ const SENTENCES: Partial<Record<ActivityAction, string>> = {
 
 /**
  * The sentence of a journal entry. In the activity feed (#374), an invitation outside any band
- * (`outsideBand`) is a band leader's.
+ * (`outsideBand`) is a band leader's; in a band, its `role` says (#386).
  */
 export function journalSentence(entry: JournalEntry, { outsideBand = false } = {}) {
   const name = entry.actorName ?? "Someone";
-  if (outsideBand && entry.action.startsWith("invitation.")) {
+  // A new band's leader (outside any band), or a band leader invited into a band (#386).
+  if ((outsideBand || entry.role === "leader") && entry.action.startsWith("invitation.")) {
     return {
       "invitation.sent": `${name} invited a band leader`,
       "invitation.resent": `${name} sent a band leader invitation again`,
@@ -96,6 +103,12 @@ export function journalSentence(entry: JournalEntry, { outsideBand = false } = {
       ? `${name} changed the genre to ${entry.genre}`
       : `${name} removed the genre`;
   }
+  if (entry.action === "member.role_changed") {
+    const member = entry.member ?? "a member";
+    return entry.role === "musician"
+      ? `${name} made ${member} a musician again`
+      : `${name} made ${member} a band leader`;
+  }
   if (entry.action === "band.logo_changed" && entry.logo === "removed") {
     return `${name} removed the band's logo`;
   }
@@ -106,5 +119,6 @@ export function journalSentence(entry: JournalEntry, { outsideBand = false } = {
     .replace("{song}", entry.song ? `“${entry.song}”` : "a song")
     .replace("{setlist}", entry.setlist ? `the setlist “${entry.setlist}”` : "a setlist")
     .replace("{gig}", entry.gig ? `the gig “${entry.gig}”` : "a gig")
+    .replace("{member}", entry.member ?? "a member")
     .replace("{status}", entry.status ?? "?");
 }

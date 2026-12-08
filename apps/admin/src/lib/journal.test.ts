@@ -54,6 +54,27 @@ describe("journalSentence", () => {
     );
   });
 
+  test("a member made band leader, one stepping down (#384)", () => {
+    expect(journalSentence(entry({ action: "member.promoted", member: "Max" }))).toBe(
+      "Lea made Max a band leader",
+    );
+    expect(journalSentence(entry({ action: "member.promoted", member: null }))).toBe(
+      "Lea made a member a band leader",
+    );
+    expect(journalSentence(entry({ action: "member.stepped_down" }))).toBe(
+      "Lea stepped down as band leader",
+    );
+  });
+
+  test("an admin changing a member's role (#385)", () => {
+    expect(
+      journalSentence(entry({ action: "member.role_changed", member: "Max", role: "leader" })),
+    ).toBe("Lea made Max a band leader");
+    expect(
+      journalSentence(entry({ action: "member.role_changed", member: "Max", role: "musician" })),
+    ).toBe("Lea made Max a musician again");
+  });
+
   test("an admin suspending the band, then making it active again (#248)", () => {
     expect(journalSentence(entry({ action: "band.disabled" }))).toBe("Lea suspended the band");
     expect(journalSentence(entry({ action: "band.enabled" }))).toBe(

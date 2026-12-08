@@ -53,7 +53,7 @@ export function App() {
       />
       <Resource
         name="band-invitations"
-        options={{ label: "Musician invitations" }}
+        options={{ label: "Band invitations" }}
         list={BandInvitationList}
         icon={UserPlus}
       />

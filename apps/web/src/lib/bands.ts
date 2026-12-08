@@ -31,6 +31,18 @@ export const membersQuery = (bandSlug: string) =>
       ).members,
   });
 
+/** A band leader makes a member band leader, or steps down (#384). */
+export async function setMemberRole(bandSlug: string, userId: string, role: "leader" | "musician") {
+  return (
+    await ensureOk(
+      await api.bands[":bandSlug"].members[":userId"].$patch({
+        param: { bandSlug, userId },
+        json: { role },
+      }),
+    )
+  ).json();
+}
+
 /** Musician invitations of a band, for its leader. */
 export const bandInvitations = (bandSlug: string) => ({
   queryKey: ["bands", bandSlug, "invitations"] as const,

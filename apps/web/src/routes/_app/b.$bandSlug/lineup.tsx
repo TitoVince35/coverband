@@ -5,6 +5,7 @@ import { EditInstrumentsDialog } from "@/components/instruments/edit-instruments
 import { InstrumentTags } from "@/components/instruments/instrument-tags";
 import { InvitationsList } from "@/components/invitations/invitations-list";
 import { InviteDialog } from "@/components/invitations/invite-dialog";
+import { MemberRoleMenu } from "@/components/lineup/member-role-menu";
 import { ListSkeleton } from "@/components/loading";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -15,7 +16,8 @@ import { errorMessage, replacesData } from "@/lib/errors";
 import { lineupOrder } from "@/lib/lineup";
 
 // Lineup: every member with their instruments and role; each member edits their own instruments
-// (#77). The band leader also invites musicians.
+// (#77). The band leader also invites musicians, makes a musician band leader and steps down
+// while another band leader remains (#384).
 export const Route = createFileRoute("/_app/b/$bandSlug/lineup")({
   component: LineupPage,
 });
@@ -85,6 +87,16 @@ function LineupPage() {
                       <EditInstrumentsDialog
                         band={band.data.band}
                         instruments={member.instruments}
+                      />
+                    )}
+                    {isLeader && band.data && (
+                      <MemberRoleMenu
+                        band={band.data.band}
+                        member={member}
+                        isSelf={member.userId === user.id}
+                        otherLeader={members.data.some(
+                          (other) => other.role === "leader" && other.userId !== member.userId,
+                        )}
                       />
                     )}
                   </li>

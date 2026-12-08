@@ -27,12 +27,14 @@ import { gigRoutes, POSTER_UPLOAD_MAX_SIZE } from "./modules/gigs/routes";
 import { gigSetlistIds } from "./modules/gigs/service";
 import { venueRoutes } from "./modules/gigs/venues-routes";
 import { instrumentRoutes } from "./modules/instruments/routes";
+import { invitationJournalSource } from "./modules/invitations/journal";
 import {
   adminBandInvitationRoutes,
   bandInvitationRoutes,
   leaderInvitationRoutes,
 } from "./modules/invitations/routes";
 import { journalRoutes, songHistoryRoutes } from "./modules/journal/routes";
+import { memberJournalSource } from "./modules/members/journal";
 import { memberRoutes } from "./modules/members/routes";
 import {
   adminNotificationRoutes,
@@ -62,6 +64,8 @@ const JOURNAL_SOURCES = [
   songJournalSource,
   setlistJournalSource,
   gigJournalSource,
+  memberJournalSource,
+  invitationJournalSource,
 ];
 
 // REST API, mounted under /api. Chained so that AppType carries every route for the typed client.
