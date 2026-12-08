@@ -5,6 +5,7 @@ import { DateField } from "@/components/admin/date-field";
 import { List } from "@/components/admin/list";
 import { SearchInput } from "@/components/admin/search-input";
 import { Show } from "@/components/admin/show";
+import { ToggleFilterButton } from "@/components/admin/toggle-filter-button";
 import { BandActions } from "@/components/band-actions";
 import { StorageRing } from "@/components/storage-ring";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +19,7 @@ type BandRow = {
   disabledAt: string | null;
   members: number;
   leaders: { id: string; name: string }[];
+  lastActivityAt: string | null;
 };
 
 type BandDetails = {
@@ -37,6 +39,19 @@ type BandDetails = {
   documents: number;
   storage: { usedBytes: number; quotaBytes: number };
   journal: JournalEntry[];
+  setlists: {
+    current: number;
+    archived: number;
+    lastEdited: { title: string; updatedAt: string } | null;
+  };
+  gigs: {
+    upcoming: number;
+    past: number;
+    next: { date: string; title: string | null; venue: string | null; status: string } | null;
+  };
+  venues: number;
+  contacts: number;
+  lastActivityAt: string | null;
 };
 
 const DATE = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
@@ -48,20 +63,39 @@ function Status() {
   return band?.disabledAt ? <Badge variant="destructive">Suspended</Badge> : null;
 }
 
+/** A gig's date (`YYYY-MM-DD`, the band's local day) in words, without a time zone shift. */
+const formatGigDate = (date: string) => DATE.format(new Date(`${date}T12:00:00`));
+
+/** When the band last did something (#371), or "Never". */
+function LastActivity() {
+  const band = useRecordContext<BandRow>();
+  if (!band?.lastActivityAt) return <span className="text-muted-foreground">Never</span>;
+  return <>{DATE.format(new Date(band.lastActivityAt))}</>;
+}
+
 function Leaders() {
   const band = useRecordContext<BandRow>();
   if (!band?.leaders.length) return <span className="text-muted-foreground">None</span>;
   return <>{band.leaders.map((leader) => leader.name).join(", ")}</>;
 }
 
-/** Every band (#247): searched by name, sorted by name, creation date or member count. */
+/**
+ * Every band (#247): searched by name, sorted by name, creation date, member count or last
+ * activity (#371); "Quiet for 30 days" keeps those with no activity since.
+ */
 export function BandList() {
   return (
     <List
       filters={[<SearchInput key="q" source="q" placeholder="Search by name" alwaysOn />]}
       sort={{ field: "name", order: "ASC" }}
       exporter={false}
-      actions={false}
+      actions={
+        <ToggleFilterButton
+          label="Quiet for 30 days"
+          value={{ quiet: "true" }}
+          className="w-auto border-border"
+        />
+      }
     >
       <DataTable bulkActionButtons={false} rowClick="show">
         <DataTable.Col source="name" label="Band" />
@@ -72,6 +106,9 @@ export function BandList() {
           <Leaders />
         </DataTable.Col>
         <DataTable.NumberCol source="members" label="Members" />
+        <DataTable.Col source="lastActivity" label="Last activity">
+          <LastActivity />
+        </DataTable.Col>
         <DataTable.Col label="Status" disableSort>
           <Status />
         </DataTable.Col>
@@ -91,6 +128,20 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
+/** Labelled figures, as the repertoire's. */
+function Figures({ rows }: { rows: [string, number][] }) {
+  return (
+    <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-6 gap-y-2">
+      {rows.map(([label, value]) => (
+        <div key={label} className="contents">
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd className="font-heading font-semibold text-xl tabular-nums">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 function BandPage() {
   const band = useRecordContext<BandDetails | BandRow>();
   // react-admin first shows the list's row (no details) while the band's page loads.
@@ -99,7 +150,8 @@ function BandPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="text-muted-foreground">
-          {band.genre ?? "No genre"} · created {DATE.format(new Date(band.createdAt))}
+          {band.genre ?? "No genre"} · created {DATE.format(new Date(band.createdAt))} · last
+          activity {band.lastActivityAt ? DATE.format(new Date(band.lastActivityAt)) : "never"}
           {band.disabledAt && (
             <span className="ml-2 text-destructive">
               · suspended since {DATE.format(new Date(band.disabledAt))}
@@ -142,6 +194,40 @@ function BandPage() {
         <Section title="Documents storage">
           <StorageRing used={band.storage.usedBytes} total={band.storage.quotaBytes} />
         </Section>
+        <Section title="Setlists">
+          <Figures
+            rows={[
+              ["Current", band.setlists.current],
+              ["Archived", band.setlists.archived],
+            ]}
+          />
+          <p className="mt-3 text-muted-foreground text-sm">
+            {band.setlists.lastEdited
+              ? `Last edited: ${band.setlists.lastEdited.title}, ${DATE.format(new Date(band.setlists.lastEdited.updatedAt))}`
+              : "No setlists yet."}
+          </p>
+        </Section>
+        <Section title="Gigs">
+          <Figures
+            rows={[
+              ["Upcoming", band.gigs.upcoming],
+              ["Past", band.gigs.past],
+            ]}
+          />
+          <p className="mt-3 text-muted-foreground text-sm">
+            {band.gigs.next
+              ? `Next: ${formatGigDate(band.gigs.next.date)}, ${[band.gigs.next.title, band.gigs.next.venue].filter(Boolean).join(" at ")} (${band.gigs.next.status})`
+              : "No upcoming gig."}
+          </p>
+        </Section>
+        <Section title="Venues and contacts">
+          <Figures
+            rows={[
+              ["Venues", band.venues],
+              ["Contacts", band.contacts],
+            ]}
+          />
+        </Section>
       </div>
       <Section title="Latest activity">
         {band.journal.length === 0 ? (
@@ -167,7 +253,10 @@ function BandTitle() {
   return <>{useRecordContext<BandRow>()?.name}</>;
 }
 
-/** A band's page (#247): lineup, repertoire, storage out of its quota, latest activity. */
+/**
+ * A band's page (#247): lineup, repertoire, storage out of its quota, setlists, gigs, venues and
+ * contacts (#371), latest activity.
+ */
 export function BandShow() {
   return (
     <Show actions={false} title={<BandTitle />}>

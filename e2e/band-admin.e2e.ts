@@ -1,6 +1,17 @@
 import { expect, type Page, test } from "@playwright/test";
 import { ADMIN_APP_URL } from "./playwright.config";
-import { ADMIN, adminAppLogin, type Band, login, newBand, openAdminRow, PASSWORD } from "./support";
+import {
+  ADMIN,
+  adminAppLogin,
+  addGig,
+  addSetlist,
+  type Band,
+  dateIn,
+  login,
+  newBand,
+  openAdminRow,
+  PASSWORD,
+} from "./support";
 
 // The admin app and a band (#246 to #249): the band leader kept out, viewed as, the band
 // suspended, then deleted.
@@ -73,6 +84,22 @@ async function adminBandPage(page: Page) {
   await openAdminRow(page, band.name);
   await expect(page.getByRole("heading", { name: band.name })).toBeVisible();
 }
+
+test("an admin sees what the band does: setlists, gigs, last activity (#371)", async ({ page }) => {
+  await addSetlist(band, "Summer tour", [{ songs: [] }]);
+  await addGig(band, { date: dateIn(10), title: "Fête du port" });
+  await adminBandPage(page);
+  await expect(page.getByText("Last edited: Summer tour", { exact: false })).toBeVisible();
+  await expect(page.getByText(/Next: .*Fête du port/)).toBeVisible();
+  await expect(page.getByText(/last activity (?!never)/)).toBeVisible();
+  // The list: sorted by last activity, and this band isn't quiet.
+  await page.goto(`${ADMIN_APP_URL}/#/bands`);
+  await expect(page.getByRole("button", { name: "Last activity" })).toBeVisible();
+  await page.getByPlaceholder("Search by name").fill(band.name);
+  await expect(page.getByText("1-1 of 1")).toBeVisible();
+  await page.getByRole("button", { name: "Quiet for 30 days" }).click();
+  await expect(page.getByText("No results found")).toBeVisible();
+});
 
 test("an admin suspends the band: its members only see that, until it's enabled (#248)", async ({
   page,

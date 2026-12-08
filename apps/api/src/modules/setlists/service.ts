@@ -616,3 +616,31 @@ export async function bandExportKeys(db: Db | Tx, bandId: string) {
     .where(eq(setlistExports.bandId, bandId));
   return rows.map((row) => row.fileKey);
 }
+
+/** A band's setlists for the admin console (#371): current and archived, the last edited one. */
+export async function bandSetlistTotals(db: Db, bandId: string) {
+  const [[counts], [lastEdited]] = await Promise.all([
+    db
+      .select({
+        current: sql<number>`count(*) filter (where ${setlists.archivedAt} is null)`.mapWith(
+          Number,
+        ),
+        archived: sql<number>`count(*) filter (where ${setlists.archivedAt} is not null)`.mapWith(
+          Number,
+        ),
+      })
+      .from(setlists)
+      .where(eq(setlists.bandId, bandId)),
+    db
+      .select({ title: setlists.title, updatedAt: setlists.updatedAt })
+      .from(setlists)
+      .where(eq(setlists.bandId, bandId))
+      .orderBy(desc(setlists.updatedAt), asc(setlists.id))
+      .limit(1),
+  ]);
+  return {
+    current: counts?.current ?? 0,
+    archived: counts?.archived ?? 0,
+    lastEdited: lastEdited ?? null,
+  };
+}
