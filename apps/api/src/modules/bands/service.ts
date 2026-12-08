@@ -442,6 +442,57 @@ export async function addMember(
   });
 }
 
+export class LastBandLeaderError extends AppError {
+  constructor() {
+    super("last_band_leader", "A band keeps at least one band leader");
+  }
+}
+
+/**
+ * A band leader changes a member's role (#384): promotes a musician, or steps down themselves
+ * (another leader's role is an admin's). A band always keeps a band leader: its memberships are
+ * locked first, so two leaders stepping down at once can't both succeed. The same role again
+ * changes nothing and records nothing.
+ */
+export function setMemberRole(
+  db: Db,
+  change: { bandId: string; userId: string; role: BandRole },
+  actorId: string,
+): Promise<{ role: BandRole }> {
+  const { bandId, userId, role } = change;
+  return db.transaction(async (tx) => {
+    const members = await tx
+      .select({ userId: bandMembers.userId, role: bandMembers.role })
+      .from(bandMembers)
+      .where(eq(bandMembers.bandId, bandId))
+      .for("update");
+    const member = members.find((row) => row.userId === userId);
+    if (!member) throw new AppError("not_found", "Member not found");
+    if (role === "musician" && userId !== actorId) {
+      throw new AppError("forbidden", "A band leader steps down only themselves");
+    }
+    if (member.role === role) return { role };
+    if (
+      role === "musician" &&
+      !members.some((row) => row.userId !== userId && row.role === "leader")
+    ) {
+      throw new LastBandLeaderError();
+    }
+    await tx
+      .update(bandMembers)
+      .set({ role })
+      .where(and(eq(bandMembers.bandId, bandId), eq(bandMembers.userId, userId)));
+    await recordActivity(tx, {
+      action: role === "leader" ? "member.promoted" : "member.stepped_down",
+      bandId,
+      actorId,
+      target: { type: "user", id: userId },
+      data: { role },
+    });
+    return { role };
+  });
+}
+
 /** Changes a band's genre. The name (and so the URL) never changes: choose it carefully. */
 export function updateBandGenre(
   db: Db,

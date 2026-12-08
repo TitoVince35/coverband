@@ -59,6 +59,8 @@ export const ACTIVITY_ACTIONS = [
   "venue.deleted",
   "band_contact.deleted",
   "band_contact.merged",
+  "member.promoted",
+  "member.stepped_down",
 ] as const;
 
 export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];

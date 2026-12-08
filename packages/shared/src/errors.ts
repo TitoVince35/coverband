@@ -50,6 +50,7 @@ export const ERROR_CODES = [
   "setlist_named_by_gig",
   "too_many_posters",
   "venue_in_use",
+  "last_band_leader",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

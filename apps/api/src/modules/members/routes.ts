@@ -1,12 +1,16 @@
-import { instrumentsBody } from "@coverband/shared/schemas";
+import { instrumentsBody, memberRoleBody } from "@coverband/shared/schemas";
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
+import { z } from "zod";
 import type { SessionEnv } from "../../core/http/session";
 import { validationHook } from "../../core/http/validation";
 import type { AppDeps } from "../../deps";
-import { requireMember } from "../bands/guard";
+import { requireLeader, requireMember } from "../bands/guard";
+import { setMemberRole } from "../bands/service";
 import { setInstruments } from "../instruments/service";
 import { lineupOf } from "./service";
+
+const memberParam = z.object({ userId: z.string().min(1) });
 
 /** A band's lineup (/api/bands/:bandSlug/members), for its members. */
 export function memberRoutes(deps: AppDeps) {
@@ -24,5 +28,24 @@ export function memberRoutes(deps: AppDeps) {
         );
         return c.json({ instruments });
       })
+      // A band leader promotes a musician, or steps down themselves (#384).
+      .patch(
+        "/:userId",
+        requireLeader,
+        zValidator("param", memberParam, validationHook),
+        zValidator("json", memberRoleBody, validationHook),
+        async (c) => {
+          const result = await setMemberRole(
+            db,
+            {
+              bandId: c.var.band.id,
+              userId: c.req.valid("param").userId,
+              role: c.req.valid("json").role,
+            },
+            c.var.user.id,
+          );
+          return c.json(result);
+        },
+      )
   );
 }

@@ -23,6 +23,8 @@ const SENTENCES = {
   "invitation.resent": "journal.invitationResent",
   "invitation.revoked": "journal.invitationRevoked",
   "member.instruments_changed": "journal.instrumentsChanged",
+  "member.promoted": "journal.memberPromoted",
+  "member.stepped_down": "journal.memberSteppedDown",
   "song.added": "journal.songAdded",
   "song.updated": "journal.songUpdated",
   "song.status_changed": "journal.songStatusChanged",
@@ -185,6 +187,7 @@ export function JournalList({
                   song,
                   setlist,
                   gig,
+                  member: "member" in entry && entry.member ? entry.member : t("journal.aMember"),
                   status: statusWord(entry),
                 });
         const parts = splitAtMarker(sentence);

@@ -33,6 +33,8 @@ export type JournalDetails = {
   gigDate?: string | null;
   status?: string | null;
   genre?: string | null;
+  /** The member made band leader's current display name (null once deleted), #384. */
+  member?: string | null;
   /** A logo change: removed, or anything else (added, replaced, another background). */
   logo?: "changed" | "removed";
 };
