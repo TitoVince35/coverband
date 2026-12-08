@@ -24,7 +24,8 @@ jobs:
     name: Deploy to Scaleway
     if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Build, migrations, up to 20 minutes of rollout and 5 of checking the new build.
+    timeout-minutes: 40
     # Secrets and variables set by infra/github-secrets.sh.
     environment:
       name: production
@@ -67,7 +68,8 @@ jobs:
         run: |
           api() { curl -sSf -H "X-Auth-Token: $SCW_SECRET_KEY" -H "Content-Type: application/json" "$@"; }
           api -X PATCH "$CONTAINER_API" -d "{\"image\": \"$IMAGE\"}" > /dev/null
-          for _ in $(seq 60); do
+          # Up to 20 minutes: Scaleway took more than 10 for 0.20.0 (2026/12/08).
+          for _ in $(seq 120); do
             container=$(api "$CONTAINER_API")
             status=$(jq -r .status <<< "$container")
             echo "Container: $status"
@@ -77,7 +79,7 @@ jobs:
             esac
             sleep 10
           done
-          echo "Still not ready after 10 minutes"
+          echo "Still not ready after 20 minutes"
           exit 1
 
       # The new build must answer, not just any build. /api/health doesn't query the database,
