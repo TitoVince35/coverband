@@ -24,6 +24,7 @@ import { INVITATION_EMAILS } from "../invitations/routes";
 import {
   hashToken,
   INVITATION_TTL_MS,
+  invite,
   inviteLeader,
   listLeaderInvitations,
 } from "../invitations/service";
@@ -457,6 +458,92 @@ describe.skipIf(!databaseUrl)("admin API", () => {
       expect((await page(`q=${run2}&bandless=true`)).data.map((u) => u.email)).toEqual([
         email("solo"),
       ]);
+    });
+
+    test("last activity and recent changes; sorted by it, the inactive filter (#372)", async () => {
+      // Lea changed something twice lately, Max long ago, Solo never.
+      const change = (userId: string, createdAt?: Date) => ({
+        bandId,
+        actorId: userId,
+        action: "song.added" as const,
+        targetType: "song" as const,
+        targetId: bandId,
+        ...(createdAt && { createdAt }),
+      });
+      await db
+        .insert(activity)
+        .values([
+          change(ids.lea ?? ""),
+          change(ids.lea ?? ""),
+          change(ids.max ?? "", new Date(Date.UTC(2020, 0, 1))),
+        ]);
+      type Active = { email: string; lastActivityAt: string | null; recentChanges: number };
+      const sorted = (await page(`q=${run2}&sort=lastActivity&order=desc`)) as unknown as {
+        data: Active[];
+      };
+      expect(sorted.data.map((u) => [u.email, u.recentChanges])).toEqual([
+        [email("lea"), 2],
+        [email("max"), 0],
+        [email("solo"), 0],
+      ]);
+      expect(sorted.data[2]?.lastActivityAt).toBeNull();
+      expect((await page(`q=${run2}&inactive=true&sort=email`)).data.map((u) => u.email)).toEqual([
+        email("max"),
+        email("solo"),
+      ]);
+      const lea = (await (await call(`/users/${ids.lea}`)).json()) as { data: Active };
+      expect(lea.data.recentChanges).toBe(2);
+      expect(lea.data.lastActivityAt).not.toBeNull();
+    });
+
+    test("every band's open musician invitations: sent again, revoked (#372)", async () => {
+      const scope = { role: "musician" as const, band: { id: bandId, name: `Duo ${run2}` } };
+      const invited = await invite(deps, scope, {
+        email: email("guest"),
+        language: "fr",
+        invitedById: ids.lea ?? "",
+      });
+      const list = async () =>
+        (await (await call("/band-invitations")).json()) as {
+          data: {
+            id: string;
+            email: string;
+            band: { name: string };
+            invitedBy: string;
+            status: string;
+          }[];
+        };
+      const row = (await list()).data.find((i) => i.id === invited.id);
+      expect(row).toMatchObject({
+        email: email("guest"),
+        band: { name: `Duo ${run2}` },
+        invitedBy: `lea ${run2}`,
+        status: "pending",
+      });
+      const sent = mailer.sent.length;
+      expect(
+        (await call(`/band-invitations/${invited.id}/resend`, { method: "POST" })).status,
+      ).toBe(200);
+      expect(mailer.sent.length).toBe(sent + 1);
+      expect((await call(`/band-invitations/${invited.id}`, { method: "DELETE" })).status).toBe(
+        200,
+      );
+      expect((await list()).data.some((i) => i.id === invited.id)).toBe(false);
+      expect((await call(`/band-invitations/${invited.id}`, { method: "DELETE" })).status).toBe(
+        404,
+      );
+      // A band leader invitation isn't one of them.
+      const leader = await inviteLeader(deps, {
+        email: email("boss"),
+        language: "en",
+        invitedById: adminId,
+      });
+      expect((await call(`/band-invitations/${leader.id}/resend`, { method: "POST" })).status).toBe(
+        404,
+      );
+      expect((await call("/band-invitations", { cookie: await login(email("solo")) })).status).toBe(
+        403,
+      );
     });
 
     test("a user's page: the last session, and the link to view the app as them", async () => {

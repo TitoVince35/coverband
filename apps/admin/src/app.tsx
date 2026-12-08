@@ -1,10 +1,10 @@
 import { APP_NAME } from "@coverband/shared";
-import { Guitar, MailPlus, Megaphone, Users } from "lucide-react";
+import { Guitar, MailPlus, Megaphone, UserPlus, Users } from "lucide-react";
 import { Resource } from "ra-core";
 import { Admin } from "@/components/admin/admin";
 import { BandList, BandShow } from "@/components/bands";
 import { Dashboard } from "@/components/dashboard";
-import { InvitationList } from "@/components/invitations";
+import { BandInvitationList, InvitationList } from "@/components/invitations";
 import { NotificationList } from "@/components/notifications";
 import { UserList, UserShow } from "@/components/users";
 import { authProvider } from "@/lib/auth-provider";
@@ -40,9 +40,15 @@ export function App() {
       />
       <Resource
         name="invitations"
-        options={{ label: "Invitations" }}
+        options={{ label: "Leader invitations" }}
         list={InvitationList}
         icon={MailPlus}
+      />
+      <Resource
+        name="band-invitations"
+        options={{ label: "Musician invitations" }}
+        list={BandInvitationList}
+        icon={UserPlus}
       />
       <Resource
         name="notifications"

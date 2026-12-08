@@ -44,7 +44,9 @@ const bandListQuery = listQuery(ADMIN_BAND_SORTS, "name").extend({ quiet: flag }
 const userListQuery = listQuery(ADMIN_USER_SORTS, "name").extend({
   admins: flag,
   bandless: flag,
+  inactive: flag,
 });
+const DAY_MS = 24 * 60 * 60 * 1000;
 const idParam = z.object({ id: z.uuid() });
 const statusParam = idParam.extend({ status: z.enum(["disable", "enable"]) });
 /** Deleting a band: its name, typed again. */
@@ -60,9 +62,12 @@ export function adminRoutes(deps: AppDeps, journalSources: readonly JournalSourc
     new Hono<SessionEnv>()
       .use(requireAdmin)
       .get("/stats", async (c) => c.json(await adminStats(db, new Date())))
-      .get("/users", zValidator("query", userListQuery, validationHook), async (c) =>
-        c.json(await adminUserPage(db, c.req.valid("query"))),
-      )
+      .get("/users", zValidator("query", userListQuery, validationHook), async (c) => {
+        // "Inactive" users (#372): no activity in the last ACTIVE_DAYS days.
+        const { inactive, ...query } = c.req.valid("query");
+        const inactiveSince = inactive ? new Date(Date.now() - ACTIVE_DAYS * DAY_MS) : undefined;
+        return c.json(await adminUserPage(db, { ...query, inactiveSince }));
+      })
       .get("/users/:id", zValidator("param", idParam, validationHook), async (c) => {
         const user = await adminUserDetails(
           deps,

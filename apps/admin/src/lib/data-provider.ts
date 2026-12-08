@@ -66,9 +66,12 @@ export const dataProvider = {
   /** Blocks a user, or unblocks them (#249). */
   setUserBanned: (id: string, status: "ban" | "unban") =>
     apiFetch(`/api/admin/users/${encodeURIComponent(id)}/${status}`, { method: "POST" }),
-  /** Sends a band leader invitation again: a new link, 48 more hours (#250). */
-  resendInvitation: (id: string) =>
-    apiFetch(`/api/admin/invitations/${encodeURIComponent(id)}/resend`, { method: "POST" }),
+  /**
+   * Sends an invitation again: a new link, 48 more hours. A band leader's (`invitations`, #250)
+   * or a band's musician's (`band-invitations`, #372).
+   */
+  resendInvitation: (resource: "invitations" | "band-invitations", id: string) =>
+    apiFetch(`/api/admin/${resource}/${encodeURIComponent(id)}/resend`, { method: "POST" }),
   /** Sends the user Better Auth's password reset email (#249). */
   sendPasswordReset: (id: string) =>
     apiFetch(`/api/admin/users/${encodeURIComponent(id)}/password-reset`, { method: "POST" }),

@@ -123,8 +123,13 @@ export async function deleteBand(
   }
 }
 
-/** A user counts as active with a session used within this many days. */
+/**
+ * A user counts as active with a session used within this many days; a band is quiet (#371),
+ * and a user inactive (#372), with no activity within as many days.
+ */
 export const ACTIVE_DAYS = 30;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The admin console's homepage numbers (#246). New bands: since the 1st of `now`'s month (UTC).
@@ -156,7 +161,7 @@ export async function adminStats(db: Db, now: Date) {
 }
 
 /** How the admin console sorts users (#249). */
-export const ADMIN_USER_SORTS = ["name", "email", "createdAt"] as const;
+export const ADMIN_USER_SORTS = ["name", "email", "createdAt", "lastActivity"] as const;
 
 /** A page of the admin console's user list: `q` searches the email and names. */
 export type AdminUserQuery = {
@@ -169,7 +174,24 @@ export type AdminUserQuery = {
   admins?: boolean | undefined;
   /** Only users in no band. */
   bandless?: boolean | undefined;
+  /** Only users with no activity since this date (none at all included), #372. */
+  inactiveSince?: Date | undefined;
 };
+
+/** When a user last changed something (#372): their latest activity row, null if none. */
+// Columns written with their table: in a select's field, Drizzle names them alone, and "id" would
+// then be the activity's.
+const actor = sql`${activity}.${sql.identifier("actor_id")} = ${users}.${sql.identifier("id")}`;
+const userLastActivity =
+  sql<Date | null>`(select max(${activity}.${sql.identifier("created_at")}) from ${activity} where ${actor})`.mapWith(
+    (value: string | Date | null) => (value === null ? null : new Date(value)),
+  );
+
+/** How many changes a user made since `since` (#372). */
+const userChangesSince = (since: Date) =>
+  sql<number>`(select count(*) from ${activity} where ${actor} and ${activity}.${sql.identifier("created_at")} >= ${since.toISOString()}::timestamptz)`.mapWith(
+    Number,
+  );
 
 /** `%` and `_` typed in a search are matched as themselves. */
 const likePattern = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -194,13 +216,24 @@ export async function adminUserPage(db: Db, query: AdminUserQuery) {
   }
   if (query.admins) conditions.push(eq(users.role, ADMIN_ROLE));
   if (query.bandless) conditions.push(notInArray(users.id, bandMemberIds(db)));
+  if (query.inactiveSince) {
+    conditions.push(
+      sql`coalesce(${userLastActivity}, '-infinity'::timestamptz) < ${query.inactiveSince.toISOString()}::timestamptz`,
+    );
+  }
   const where = and(...conditions);
   const sortColumn = {
     name: sql`lower(${users.name})`,
     email: users.email,
     createdAt: users.createdAt,
+    lastActivity: userLastActivity,
   }[query.sort];
   const direction = query.order === "desc" ? desc : asc;
+  const order =
+    query.sort === "lastActivity"
+      ? sql`${sortColumn} ${sql.raw(query.order === "desc" ? "desc" : "asc")} nulls last`
+      : direction(sortColumn);
+  const recentSince = new Date(Date.now() - ACTIVE_DAYS * DAY_MS);
   const [rows, [total]] = await Promise.all([
     db
       .select({
@@ -212,10 +245,12 @@ export async function adminUserPage(db: Db, query: AdminUserQuery) {
         role: users.role,
         banned: users.banned,
         createdAt: users.createdAt,
+        lastActivityAt: userLastActivity,
+        recentChanges: userChangesSince(recentSince),
       })
       .from(users)
       .where(where)
-      .orderBy(direction(sortColumn), asc(users.id))
+      .orderBy(order, asc(users.id))
       .limit(query.perPage)
       .offset((query.page - 1) * query.perPage),
     db.select({ count: count() }).from(users).where(where),
@@ -261,6 +296,8 @@ export async function adminUserDetails(
       role: users.role,
       banned: users.banned,
       createdAt: users.createdAt,
+      lastActivityAt: userLastActivity,
+      recentChanges: userChangesSince(new Date(now.getTime() - ACTIVE_DAYS * DAY_MS)),
     })
     .from(users)
     .where(eq(users.id, id));

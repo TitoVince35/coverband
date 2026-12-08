@@ -101,6 +101,25 @@ test("an admin sees what the band does: setlists, gigs, last activity (#371)", a
   await expect(page.getByText("No results found")).toBeVisible();
 });
 
+test("an admin sees the band leader's musician invitation and revokes it (#372)", async ({
+  page,
+}) => {
+  const email = `invited-${Date.now()}@e2e.localhost`;
+  const sent = await band.leader.request.post(`/api/bands/${band.slug}/invitations`, {
+    data: { email, language: "en" },
+  });
+  expect(sent.ok()).toBe(true);
+  await adminAppLogin(page, ADMIN, PASSWORD);
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await page.goto(`${ADMIN_APP_URL}/#/band-invitations`);
+  const row = page.getByRole("row").filter({ hasText: email });
+  await expect(row.getByText(band.name)).toBeVisible();
+  await row.getByRole("button", { name: "Revoke" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Revoke" }).click();
+  await expect(page.getByText("Invitation revoked")).toBeVisible();
+  await expect(row).toBeHidden();
+});
+
 test("an admin suspends the band: its members only see that, until it's enabled (#248)", async ({
   page,
 }) => {
