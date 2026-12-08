@@ -46,8 +46,8 @@ const envSchema = z
           .filter(Boolean),
       )
       .pipe(z.array(z.url({ protocol: /^https?$/ }))),
-    // Other hostnames of the container, redirected to BETTER_AUTH_URL (comma-separated): the bare
-    // domain in production (#156).
+    // Other hostnames of the container, redirected to BETTER_AUTH_URL (comma-separated, #156). Unset
+    // in production: the bare domain is served by GitHub Pages since #367.
     REDIRECT_HOSTS: z
       .string()
       .default("")

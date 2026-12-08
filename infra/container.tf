@@ -38,8 +38,6 @@ resource "scaleway_container" "app" {
     BETTER_AUTH_URL = local.app_url
     # The admin app, on its own host (#246).
     ADMIN_URL = local.admin_url
-    # The bare domain is redirected to the app URL by the app itself (#156).
-    REDIRECT_HOSTS = var.domain
     # Scaleway's proxy overwrites X-Real-IP with the caller's IP; X-Forwarded-For keeps what the client sends.
     CLIENT_IP_HEADER = "x-real-ip"
     ADMIN_EMAIL      = var.admin_email
@@ -94,20 +92,39 @@ resource "scaleway_container_domain" "app" {
   depends_on   = [scaleway_domain_record.app]
 }
 
-# The bare domain (https://<domain>), redirected to the app by the app itself (REDIRECT_HOSTS):
-# Scaleway has no web redirect. A CNAME can't sit at the zone root, but Scaleway's ALIAS can.
+# The bare domain (https://<domain>) is served by GitHub Pages, not the container (#367): a basic
+# homepage linking to the app, from the repo TitoVince35/coverband-home. It used to be
+# redirected by the container itself (#156), and bots on it woke the container two times in three.
+# Scaleway can't serve it: Edge Services takes subdomains only, and a bucket website has no HTTPS
+# on a custom domain (browsers keep HSTS for the bare domain). GitHub's addresses for an apex domain:
+# https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site
+locals {
+  github_pages_addresses = {
+    A    = ["185.199.108.153", "185.199.109.153", "185.199.110.153", "185.199.111.153"]
+    AAAA = ["2606:50c0:8000::153", "2606:50c0:8001::153", "2606:50c0:8002::153", "2606:50c0:8003::153"]
+  }
+}
+
 resource "scaleway_domain_record" "apex" {
+  for_each = { for pair in flatten([
+    for type, addresses in local.github_pages_addresses : [for address in addresses : { type = type, address = address }]
+  ]) : "${pair.type} ${pair.address}" => pair }
+
   dns_zone = var.domain
   name     = ""
-  type     = "ALIAS"
-  data     = "${trimprefix(scaleway_container.app.public_endpoint, "https://")}."
+  type     = each.value.type
+  data     = each.value.address
   ttl      = 3600
 }
 
-resource "scaleway_container_domain" "apex" {
-  container_id = scaleway_container.app.id
-  hostname     = var.domain
-  depends_on   = [scaleway_domain_record.apex]
+# https://www.<domain>: GitHub Pages sends it on to the bare domain, and its certificate covers both
+# names once this record resolves (#367).
+resource "scaleway_domain_record" "www" {
+  dns_zone = var.domain
+  name     = "www"
+  type     = "CNAME"
+  data     = "titovince35.github.io."
+  ttl      = 3600
 }
 
 # https://<admin_subdomain>.<domain>: the admin app (#246), served by the same container on its own
