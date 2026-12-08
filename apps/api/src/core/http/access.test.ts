@@ -4,7 +4,15 @@ import { Hono } from "hono";
 import { createApp } from "../../app";
 import { createTestDeps } from "../../test-deps";
 import { rateLimits } from "../db/schema";
-import { ACCESS_CODES, ACCESS_COOKIE, type AccessConfig, accessGate, accessToken } from "./access";
+import { createMemoryLogger } from "../log";
+import {
+  ACCESS_CODES,
+  ACCESS_COOKIE,
+  type AccessConfig,
+  accessGate,
+  accessToken,
+  refusedPath,
+} from "./access";
 
 const config: AccessConfig = {
   code: "open-sesame",
@@ -14,16 +22,42 @@ const config: AccessConfig = {
 };
 const validCookie = `${ACCESS_COOKIE}=${accessToken(config)}`;
 
+test("a refused request's path keeps /api and two segments, each cut short", () => {
+  expect(refusedPath("/api/auth/sign-in/email")).toBe("/api/auth/sign-in");
+  expect(refusedPath("/api/bands")).toBe("/api/bands");
+  expect(refusedPath(`/api/${"x".repeat(60)}`)).toBe(`/api/${"x".repeat(40)}…`);
+});
+
 describe("access gate", () => {
   const { deps } = createTestDeps();
-  const app = createApp({ deps: { ...deps, access: config } });
+  const { log, entries } = createMemoryLogger();
+  const app = createApp({ deps: { ...deps, log, access: config } });
 
-  test("without the code, the API answers 403 access_required", async () => {
+  test("without the code, the API answers 403 access_required, logged (#392)", async () => {
     const res = await app.request("/api/bands");
     expect(res.status).toBe(403);
     expect(await res.json()).toMatchObject({ error: { code: "access_required" } });
-    const login = await app.request("/api/auth/sign-in/email", { method: "POST" });
+    const login = await app.request("/api/auth/sign-in/email?secret=1", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "user-agent": "Scanner/1.0",
+        "x-forwarded-for": "203.0.113.9",
+      },
+      body: "{}",
+    });
     expect(login.status).toBe(403);
+    const refused = entries.filter((entry) => entry.msg === "Access required");
+    expect(refused).toHaveLength(2);
+    expect(refused[1]).toMatchObject({
+      level: "info",
+      method: "POST",
+      path: "/api/auth/sign-in",
+      userAgent: "Scanner/1.0",
+    });
+    const line = JSON.stringify(refused[1]);
+    expect(line).not.toContain("secret");
+    expect(line).not.toContain("203.0.113.9");
   });
 
   test("health, the code check and the session check stay open", async () => {
@@ -106,13 +140,18 @@ const databaseUrl = process.env.DATABASE_URL;
 
 describe.skipIf(!databaseUrl)("POST /api/access", () => {
   const { deps, db, sql } = createTestDeps(databaseUrl);
-  const app = createApp({ deps: { ...deps, access: config } });
+  const { log, entries } = createMemoryLogger();
+  const app = createApp({ deps: { ...deps, log, access: config } });
   // A made-up client IP per run, so the wrong-code counter starts at zero.
   const ip = `test-${crypto.randomUUID().slice(0, 8)}`;
   const post = (code: string, from = ip) =>
     app.request("/api/access", {
       method: "POST",
-      headers: { "content-type": "application/json", "x-forwarded-for": from },
+      headers: {
+        "content-type": "application/json",
+        "x-forwarded-for": from,
+        "user-agent": "Test phone",
+      },
       body: JSON.stringify({ code }),
     });
 
@@ -127,6 +166,7 @@ describe.skipIf(!databaseUrl)("POST /api/access", () => {
     const res = await post(" open-sesame ", `${ip}-right`);
     expect(res.status).toBe(204);
     expect(res.headers.get("set-cookie")).toStartWith(`${ACCESS_COOKIE}=${accessToken(config)}`);
+    expect(entries.some((entry) => String(entry.msg).startsWith("Access code"))).toBe(false);
   });
 
   test("a wrong code is refused, and too many are limited per IP", async () => {
@@ -138,5 +178,17 @@ describe.skipIf(!databaseUrl)("POST /api/access", () => {
     const limited = await post("open-sesame");
     expect(limited.status).toBe(429);
     expect(limited.headers.get("retry-after")).not.toBeNull();
+
+    // Each refused code is logged (#392), never with the code typed nor the IP address.
+    const refused = entries.filter((entry) => entry.msg === "Access code refused");
+    expect(refused).toHaveLength(ACCESS_CODES.max);
+    expect(refused[0]).toMatchObject({ level: "info", userAgent: "Test phone" });
+    expect(entries.find((entry) => entry.msg === "Access code attempts limited")).toMatchObject({
+      level: "warn",
+      rule: ACCESS_CODES.name,
+    });
+    const lines = JSON.stringify(entries.filter((entry) => String(entry.msg).startsWith("Access")));
+    expect(lines).not.toContain("guess");
+    expect(lines).not.toContain(ip);
   });
 });
