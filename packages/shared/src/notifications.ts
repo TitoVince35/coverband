@@ -11,6 +11,15 @@ export const NOTIFICATION_SENDERS = ["team"] as const;
 
 export type NotificationSender = (typeof NOTIFICATION_SENDERS)[number];
 
+/**
+ * Who a team note is for (#373): every user, the band leaders only (of any band), or one band's
+ * members. Whoever is in it when they open the app sees it, if their account existed when it was
+ * sent.
+ */
+export const NOTE_AUDIENCES = ["all", "leaders", "band"] as const;
+
+export type NoteAudience = (typeof NOTE_AUDIENCES)[number];
+
 /** A notification's text, in characters, once trimmed: plain text, line breaks kept. */
 export const NOTIFICATION_TEXT_MAX_LENGTH = 5000;
 

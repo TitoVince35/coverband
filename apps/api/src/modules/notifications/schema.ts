@@ -1,14 +1,33 @@
-import { type Language, NOTIFICATION_KINDS, NOTIFICATION_SENDERS } from "@coverband/shared";
-import { index, pgEnum, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  type Language,
+  NOTE_AUDIENCES,
+  NOTIFICATION_KINDS,
+  NOTIFICATION_SENDERS,
+} from "@coverband/shared";
+import { sql } from "drizzle-orm";
+import {
+  check,
+  index,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { users } from "../../adapters/auth-schema";
+import { bands } from "../bands/schema";
 
 export const notificationKind = pgEnum("notification_kind", NOTIFICATION_KINDS);
 
 export const notificationSender = pgEnum("notification_sender", NOTIFICATION_SENDERS);
 
+export const noteAudience = pgEnum("note_audience", NOTE_AUDIENCES);
+
 /**
- * Notifications (#260, brief 025). An `admin-modal` note goes to every user whose account existed
- * when it was sent; the app shows it until they read it.
+ * Notifications (#260, brief 025). An `admin-modal` note goes to the users of its audience (#373:
+ * everyone, band leaders, or one band's members) whose account existed when it was sent; the app
+ * shows it until they read it.
  */
 export const notifications = pgTable(
   "notifications",
@@ -21,8 +40,17 @@ export const notifications = pgTable(
     // The admin who sent it. Kept as null when the account is deleted.
     sentById: uuid().references(() => users.id, { onDelete: "set null" }),
     sentAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+    // Who it's for (#373); a band's note goes with its band.
+    audience: noteAudience().default("all").notNull(),
+    bandId: uuid().references(() => bands.id, { onDelete: "cascade" }),
   },
-  (table) => [index().on(table.sentAt)],
+  (table) => [
+    index().on(table.sentAt),
+    check(
+      "notifications_band_audience",
+      sql`(${table.audience} = 'band') = (${table.bandId} is not null)`,
+    ),
+  ],
 );
 
 /** Who read which notification: once per user, whichever device they read it on. */

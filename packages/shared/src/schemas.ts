@@ -24,7 +24,7 @@ import { MAX_INSTRUMENTS } from "./instruments";
 import { MUSICAL_KEYS } from "./keys";
 import { LANGUAGES, type Language } from "./languages";
 import { MEDIA_LIMITS, parseMediaUrl } from "./media";
-import { NOTIFICATION_TEXT_MAX_LENGTH } from "./notifications";
+import { NOTE_AUDIENCES, NOTIFICATION_TEXT_MAX_LENGTH } from "./notifications";
 import { SETLIST_LIMITS, SETLIST_MAX_LENGTH } from "./setlists";
 import { LYRICS_SOURCES, MAX_ENERGY, SONG_MAX_LENGTH, SONG_STATUSES, SONG_TEMPO } from "./songs";
 
@@ -203,9 +203,17 @@ export const updateDocumentBody = z
   .partial();
 
 /** A note from the app's team, sent by an admin to every user (#260): plain text. */
-export const teamNoteBody = z.object({
-  text: z.string().trim().min(1).max(NOTIFICATION_TEXT_MAX_LENGTH),
-});
+export const teamNoteBody = z
+  .object({
+    text: z.string().trim().min(1).max(NOTIFICATION_TEXT_MAX_LENGTH),
+    // Who it's for (#373): everyone when left out; a band's members need the band.
+    audience: z.enum(NOTE_AUDIENCES).default("all"),
+    bandId: z.uuid().optional(),
+  })
+  .refine((note) => (note.audience === "band") === (note.bandId !== undefined), {
+    message: "A band's note needs its band, and only it",
+    path: ["bandId"],
+  });
 
 /** A browser's push subscription (#261), as `PushSubscription.toJSON()` gives it. */
 export const pushSubscriptionBody = z.object({

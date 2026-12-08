@@ -38,7 +38,7 @@ export function notificationRoutes(deps: AppDeps) {
 
 /**
  * Notes from the app's team (/api/admin/notifications, #260), sent by application admins to
- * every user. In react-admin's shape: a list is `{ data, total }`, a created one `{ data }`.
+ * every user, the band leaders or one band (#373). In react-admin's shape: a list is `{ data, total }`, a created one `{ data }`.
  */
 export function adminNotificationRoutes(deps: AppDeps) {
   return new Hono<SessionEnv>()
@@ -47,11 +47,15 @@ export function adminNotificationRoutes(deps: AppDeps) {
       c.json(await teamNotePage(deps.db, c.req.valid("query"))),
     )
     .post("/", zValidator("json", teamNoteBody, validationHook), async (c) => {
-      const { text } = c.req.valid("json");
-      const note = await sendTeamNote(deps.db, text, c.var.user.id);
-      // Pushed to subscribed devices too (#262): the app shows it either way.
+      const { text, audience, bandId } = c.req.valid("json");
+      const target = { audience, bandId };
+      const note = await sendTeamNote(deps.db, text, c.var.user.id, target);
+      // Pushed to its audience's subscribed devices too (#262, #373): the app shows it either way.
       const devices = deps.push
-        ? await pushTeamNote({ ...deps, log: c.var.log, push: deps.push }, { id: note.id, text })
+        ? await pushTeamNote(
+            { ...deps, log: c.var.log, push: deps.push },
+            { id: note.id, text, ...target },
+          )
         : { reached: 0, failed: 0 };
       return c.json({ data: { ...note, devices } }, 201);
     });
