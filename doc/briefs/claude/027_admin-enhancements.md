@@ -19,7 +19,7 @@ Most valuable first. Each one reuses data the app already has.
 3. **Targeted team notes.** A note goes to everyone, to band leaders only, or to one band's members. The text being written is kept in the browser until sent.
 4. **The activity feed across bands.** One timeline of every band's events, newest first, filtered by band, by user and by kind (songs, setlists, gigs, members, account); the same English sentences as the band journal.
 5. **Trends on the homepage.** Twelve weeks: how many people made a change each week, and what bands created (songs, setlists, gigs). Below, the gigs of the next seven days across bands.
-6. **A band's storage quota.** The admin raises or lowers one band's documents quota from its page (500 MB by default); the upload limit and the storage ring follow it.
+6. ~~**A band's storage quota.**~~ Dropped on 2026/12/08 at Vince's request: the quota stays the same for every band.
 
 ## Decisions
 
@@ -27,7 +27,8 @@ Most valuable first. Each one reuses data the app already has.
 - **People active per week come from the activity table**, not the sessions: a session row only keeps its latest use, so it has no history. "Active" on the trends means "made a change", which the chart says.
 - **No editing of bands' content from the console:** the read-only impersonation covers support cases, and admin edits would bypass band leaders.
 - **Container and database wake-ups stay in Cockpit's dashboards:** reading them from the console would need a Cockpit token on the server.
-- **Order:** 1, 2, 3 (small, missing today), then 4 and 5 (they share the activity queries, the feed first), then 6 (a migration).
+- **Order:** 1, 2, 3 (small, missing today), then 4 and 5 (they share the activity queries, the feed first). 6 was dropped while the Epic was under way.
+- **The whole Epic goes to production** once developed (Vince, 2026/12/08).
 - English only, desktop first, as the rest of the console.
 
 ## Issues
@@ -38,4 +39,4 @@ Most valuable first. Each one reuses data the app already has.
 - [#373 Admin: team notes to everyone, band leaders or one band](https://github.com/TitoVince35/coverband/issues/373)
 - [#374 Admin: the activity feed across bands](https://github.com/TitoVince35/coverband/issues/374)
 - [#375 Admin: twelve weeks of trends and the coming gigs on the homepage](https://github.com/TitoVince35/coverband/issues/375)
-- [#376 Admin: a band's documents quota, set from its page](https://github.com/TitoVince35/coverband/issues/376)
+- ~~[#376 Admin: a band's documents quota, set from its page](https://github.com/TitoVince35/coverband/issues/376)~~ (dropped)

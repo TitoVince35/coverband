@@ -29,7 +29,7 @@ import {
   deleteDisabledBand,
   membershipsOfUsers,
 } from "../bands/service";
-import { bandGigTotals, bandPosterKeys } from "../gigs/service";
+import { bandGigTotals, bandPosterKeys, gigsAcrossBands } from "../gigs/service";
 import { instrumentsOfUsers } from "../instruments/service";
 import {
   countPendingInvitations,
@@ -158,6 +158,69 @@ export async function adminStats(db: Db, now: Date) {
     documentsQuotaBytes: bands.total * DOCUMENT_LIMITS.perBand,
     pendingInvitations,
   };
+}
+
+/** How many weeks the homepage's trends show (#375). */
+export const TREND_WEEKS = 12;
+/** How many days ahead the homepage's coming gigs go (#375), today included. */
+export const COMING_GIG_DAYS = 7;
+
+/**
+ * The homepage's trends (#375), from the activity table, by week (Monday to Sunday in
+ * `ADMIN_TIME_ZONE`), the last `TREND_WEEKS` up to this one: how many people made a change (notes
+ * being read left out), and how many songs, setlists and gigs bands created. Weeks without any
+ * count zero.
+ */
+export async function adminTrends(db: Db, now: Date) {
+  const at = sql`${now.toISOString()}::timestamptz`;
+  const zone = sql.raw(`'${ADMIN_TIME_ZONE}'`);
+  const thisWeek = sql`date_trunc('week', ${at} at time zone ${zone})`;
+  const rows = await db.execute<{
+    week: string;
+    people: string;
+    songs: string;
+    setlists: string;
+    gigs: string;
+  }>(sql`
+    with weeks as (
+      select generate_series(${thisWeek} - interval '${sql.raw(String(TREND_WEEKS - 1))} weeks', ${thisWeek}, interval '1 week') as week
+    )
+    select to_char(weeks.week, 'YYYY-MM-DD') as week,
+      count(distinct ${activity.actorId}) filter (where ${activity.action} <> 'notification.read') as people,
+      count(*) filter (where ${activity.action} = 'song.added') as songs,
+      count(*) filter (where ${activity.action} = 'setlist.created') as setlists,
+      count(*) filter (where ${activity.action} = 'gig.created') as gigs
+    from weeks
+    left join ${activity}
+      on date_trunc('week', ${activity.createdAt} at time zone ${zone}) = weeks.week
+    group by weeks.week
+    order by weeks.week`);
+  return [...rows].map((row) => ({
+    week: row.week,
+    people: Number(row.people),
+    songs: Number(row.songs),
+    setlists: Number(row.setlists),
+    gigs: Number(row.gigs),
+  }));
+}
+
+/**
+ * Every band's gigs of the next `COMING_GIG_DAYS` days (#375), today's still on included ("A gig's
+ * day" in `ADMIN_TIME_ZONE`), with their band's name.
+ */
+export async function comingGigs(db: Db, now: Date) {
+  const from = firstCurrentGigDate(now, ADMIN_TIME_ZONE);
+  const last = new Date(`${from}T12:00:00Z`);
+  last.setUTCDate(last.getUTCDate() + COMING_GIG_DAYS - 1);
+  const rows = await gigsAcrossBands(db, from, last.toISOString().slice(0, 10));
+  const names = new Map<string, string>();
+  for (const bandId of new Set(rows.map((row) => row.bandId))) {
+    names.set(bandId, (await bandOf(db, bandId))?.name ?? "");
+  }
+  return rows.map(({ bandId, ...gig }) => ({
+    ...gig,
+    band: { id: bandId, name: names.get(bandId) ?? "" },
+  }));
 }
 
 /** How the admin console sorts users (#249). */

@@ -159,7 +159,7 @@ test("an admin follows the band's activity in the feed, by kind (#374)", async (
   await expect(page.getByText(`Band: ${band.name}`)).toBeVisible();
   await expect(page.getByText(/created the setlist “Summer tour”/)).toBeVisible();
   await page.getByLabel("Kind").click();
-  await page.getByRole("option", { name: "Gigs" }).click();
+  await page.getByRole("option", { name: "Gigs, venues and contacts" }).click();
   await expect(page.getByText(/created the gig “Fête du port”/)).toBeVisible();
   await expect(page.getByText(/created the setlist/)).toBeHidden();
   // The band's filter removed: every band's gigs.

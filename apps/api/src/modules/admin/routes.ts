@@ -12,8 +12,10 @@ import {
   ADMIN_USER_SORTS,
   adminBandDetails,
   adminStats,
+  adminTrends,
   adminUserDetails,
   adminUserPage,
+  comingGigs,
   deleteBand,
   deleteUser,
   sendPasswordReset,
@@ -77,6 +79,12 @@ export function adminRoutes(deps: AppDeps, journalSources: readonly JournalSourc
     new Hono<SessionEnv>()
       .use(requireAdmin)
       .get("/stats", async (c) => c.json(await adminStats(db, new Date())))
+      // The homepage's trends and coming gigs (#375).
+      .get("/trends", async (c) => {
+        const now = new Date();
+        const [weeks, gigs] = await Promise.all([adminTrends(db, now), comingGigs(db, now)]);
+        return c.json({ weeks, gigs });
+      })
       .get("/activity", zValidator("query", activityQuery, validationHook), async (c) =>
         c.json(await activityFeed(db, journalSources, c.req.valid("query"))),
       )

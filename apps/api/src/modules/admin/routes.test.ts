@@ -300,6 +300,41 @@ describe.skipIf(!databaseUrl)("admin API", () => {
       expect(quiet.data.map((b) => b.name)).toEqual([`Alpha ${run}`, `Gamma_% ${run}`]);
     });
 
+    test("the homepage's trends by week, and every band's coming gigs (#375)", async () => {
+      const inDays = (days: number) => {
+        const date = new Date();
+        date.setUTCDate(date.getUTCDate() + days);
+        return date.toISOString().slice(0, 10);
+      };
+      await db.insert(gigs).values([
+        { bandId: ids.alpha ?? "", date: inDays(2), title: `Soon ${run}` },
+        { bandId: ids.alpha ?? "", date: inDays(20), title: `Later ${run}` },
+      ]);
+      const res = await call("/trends");
+      expect(res.status).toBe(200);
+      const { weeks, gigs: coming } = (await res.json()) as {
+        weeks: { week: string; people: number; songs: number }[];
+        gigs: { title: string; band: { name: string } }[];
+      };
+      expect(weeks).toHaveLength(12);
+      // Mondays, one week apart, the last one this week.
+      expect(weeks.every((w) => new Date(`${w.week}T12:00:00Z`).getUTCDay() === 1)).toBe(true);
+      expect(Date.now() - new Date(`${weeks.at(-1)?.week}T00:00:00Z`).getTime()).toBeLessThan(
+        8 * 24 * 60 * 60 * 1000,
+      );
+      // Beta's song added just now (#371's test) counts this week.
+      expect(weeks.at(-1)?.songs).toBeGreaterThanOrEqual(1);
+      expect(weeks.at(-1)?.people).toBeGreaterThanOrEqual(1);
+      const ours = coming.filter((gig) => gig.title?.endsWith(run));
+      expect(ours).toEqual([
+        expect.objectContaining({
+          title: `Soon ${run}`,
+          band: { id: ids.alpha, name: `Alpha ${run}` },
+        }),
+      ]);
+      expect((await call("/trends", { cookie: await login(userEmail) })).status).toBe(403);
+    });
+
     test("a suspended band only says so to its members, until it's enabled again (#248)", async () => {
       const userCookie = await login(userEmail);
       const bandPage = () =>
