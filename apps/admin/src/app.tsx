@@ -1,6 +1,7 @@
 import { APP_NAME } from "@coverband/shared";
-import { Guitar, MailPlus, Megaphone, UserPlus, Users } from "lucide-react";
+import { Activity, Guitar, MailPlus, Megaphone, UserPlus, Users } from "lucide-react";
 import { Resource } from "ra-core";
+import { ActivityList } from "@/components/activity";
 import { Admin } from "@/components/admin/admin";
 import { BandList, BandShow } from "@/components/bands";
 import { Dashboard } from "@/components/dashboard";
@@ -37,6 +38,12 @@ export function App() {
         show={UserShow}
         recordRepresentation="name"
         icon={Users}
+      />
+      <Resource
+        name="activity"
+        options={{ label: "Activity" }}
+        list={ActivityList}
+        icon={Activity}
       />
       <Resource
         name="invitations"

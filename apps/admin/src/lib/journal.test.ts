@@ -19,6 +19,18 @@ describe("journalSentence", () => {
     ).toBe("Lea marked “Zombie” as ready");
   });
 
+  test("setlists, gigs and account events (#374)", () => {
+    expect(journalSentence(entry({ action: "setlist.created", setlist: "Summer" }))).toBe(
+      "Lea created the setlist “Summer”",
+    );
+    expect(journalSentence(entry({ action: "gig.cancelled", gig: null }))).toBe(
+      "Lea cancelled a gig",
+    );
+    expect(journalSentence(entry({ action: "notification.sent" }))).toBe(
+      "Lea sent a note from the team",
+    );
+  });
+
   test("a deleted song, a deleted account", () => {
     expect(journalSentence(entry({ action: "song.deleted", song: null, actorName: null }))).toBe(
       "Someone deleted a song",
@@ -45,6 +57,6 @@ describe("journalSentence", () => {
   });
 
   test("an action without a sentence says its code", () => {
-    expect(journalSentence(entry({ action: "user.impersonated" }))).toBe("Lea: user.impersonated");
+    expect(journalSentence(entry({ action: "notification.read" }))).toBe("Lea: notification.read");
   });
 });

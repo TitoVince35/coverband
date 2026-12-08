@@ -3,6 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Ban, BellRing, CircleCheck, Eye, KeyRound, Star, Trash2 } from "lucide-react";
 import { useDataProvider, useNotify, useRecordContext, useRedirect, useRefresh } from "ra-core";
 import { useState } from "react";
+import { activityLink } from "@/components/activity";
 import { Confirm } from "@/components/admin/confirm";
 import { DataTable } from "@/components/admin/data-table";
 import { List } from "@/components/admin/list";
@@ -296,7 +297,12 @@ function UserPage() {
               {user.lastActivityAt ? DATE_TIME.format(new Date(user.lastActivityAt)) : "Never"}
             </dd>
             <dt className="text-muted-foreground">Changes, 30 days</dt>
-            <dd className="tabular-nums">{user.recentChanges}</dd>
+            <dd className="tabular-nums">
+              {user.recentChanges}{" "}
+              <a href={activityLink({ actorId: user.id })} className="ml-2 text-sm underline">
+                All their activity
+              </a>
+            </dd>
           </dl>
         </Section>
         <Section title="Bands">
