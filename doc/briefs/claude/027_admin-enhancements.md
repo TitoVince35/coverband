@@ -1,6 +1,8 @@
 # 027 - Admin console enhancements
 
 > 🕒 Study posted on Tuesday 2026/12/08 15:47
+>
+> 🕒 Issues completed on Tuesday 2026/12/08 16:17
 
 Vince's question: the admin console (brief 024) is behind the app; what would bring it up to date? Decision: all six enhancements below, as one Epic, developed in auto mode.
 
